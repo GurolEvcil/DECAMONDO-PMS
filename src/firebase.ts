@@ -7,11 +7,30 @@ import {
   onAuthStateChanged,
   type User,
 } from "firebase/auth";
-import { getFirestore, doc, getDocFromServer } from "firebase/firestore";
+import {
+  getFirestore,
+  enableIndexedDbPersistence,
+  doc,
+  getDocFromServer,
+} from "firebase/firestore";
+import { getDatabase } from "firebase/database";
 import firebaseConfig from "../firebase-applet-config.json";
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+try {
+  enableIndexedDbPersistence(db).catch((err: any) => {
+    if (err.code === "failed-precondition") {
+      console.warn("enableIndexedDbPersistence failed: Multiple tabs open.");
+    } else if (err.code === "unimplemented") {
+      console.warn("enableIndexedDbPersistence failed: Browser not supported.");
+    }
+  });
+} catch (e) {
+  console.warn("enableIndexedDbPersistence exception:", e);
+}
+export const rtdb = getDatabase(app, "https://stayflow-pms-9add4-default-rtdb.firebaseio.com");
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });

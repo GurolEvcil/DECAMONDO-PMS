@@ -64,6 +64,11 @@
           "minLength": 1,
           "maxLength": 32
         },
+        "accommodationType": {
+          "type": "string",
+          "description": "Accommodation type classification (NORMAL, DAY_USE, COMPLEMENTARY, FULL_COMPLEMENTARY, AGENCY_DISCOUNTED).",
+          "enum": ["NORMAL", "DAY_USE", "COMPLEMENTARY", "FULL_COMPLEMENTARY", "AGENCY_DISCOUNTED"]
+        },
         "paymentStatus": {
           "type": "string",
           "description": "Payment state of the reservation.",
@@ -123,6 +128,39 @@
         "checkInPayment": {
           "type": "object",
           "description": "Check-In day payment recorded in foreign currency or TRY with Check-In date exchange rate locked."
+        },
+        "channelName": {
+          "type": "string",
+          "description": "Booking channel source (DIRECT, BOOKING_COM, EXPEDIA, AGENCY, CORPORATE).",
+          "maxLength": 32
+        },
+        "ratePlanId": {
+          "type": "string",
+          "description": "Applied seasonal/promo rate plan ID.",
+          "maxLength": 64
+        },
+        "promoCode": {
+          "type": "string",
+          "description": "Applied promo or corporate code.",
+          "maxLength": 32
+        },
+        "commissionPercent": {
+          "type": "number",
+          "description": "Channel commission percentage."
+        },
+        "companyName": {
+          "type": "string",
+          "description": "Company or agency name for Split Folio / Company invoicing.",
+          "maxLength": 160
+        },
+        "companyTaxNo": {
+          "type": "string",
+          "description": "Company tax ID / VKN for Split Folio invoicing.",
+          "maxLength": 64
+        },
+        "guests": {
+          "type": "array",
+          "description": "Registered guest identity profiles staying in the room."
         },
         "ownerId": {
           "type": "string",
@@ -187,6 +225,11 @@
           "description": "Operational availability status of the room.",
           "enum": ["AVAILABLE", "OUT_OF_ORDER", "CLOSED_TO_SALES"]
         },
+        "physicalStatusReason": {
+          "type": "string",
+          "description": "Operator-provided reason for putting a room Out of Order or reopening it to sales.",
+          "maxLength": 500
+        },
         "isDirty": {
           "type": "boolean",
           "description": "Housekeeping dirty flag."
@@ -204,6 +247,43 @@
           "type": "string",
           "description": "Timestamp string when room was locked.",
           "maxLength": 64
+        },
+        "housekeepingChecklist": {
+          "type": "object",
+          "description": "Room housekeeping checklist state."
+        },
+        "hkAssignedTo": {
+          "type": "string",
+          "description": "Assigned housekeeping attendant name.",
+          "maxLength": 80
+        },
+        "hkInspected": {
+          "type": "boolean",
+          "description": "Whether a housekeeping supervisor/inspector signed off the clean room."
+        },
+        "hkInspectedBy": {
+          "type": "string",
+          "description": "Inspector name or role label.",
+          "maxLength": 80
+        },
+        "hkInspectedAt": {
+          "type": "string",
+          "description": "Formatted timestamp of inspector sign-off.",
+          "maxLength": 64
+        },
+        "checkoutAlertPending": {
+          "type": "boolean",
+          "description": "True when a guest checked out and housekeeping cleaning alert is active."
+        },
+        "lastCheckedOutAt": {
+          "type": "string",
+          "description": "Time string (HH:mm) of the latest check-out for housekeeping alert.",
+          "maxLength": 32
+        },
+        "lastCheckedOutGuest": {
+          "type": "string",
+          "description": "Guest name from the latest check-out for housekeeping alert.",
+          "maxLength": 160
         },
         "ownerId": {
           "type": "string",
@@ -251,15 +331,31 @@
           "description": "Technical maintenance request note.",
           "maxLength": 500
         },
+        "teknikCreatedAt": {
+          "type": "number",
+          "description": "Epoch timestamp in milliseconds when the earliest open Teknik request started."
+        },
+        "teknikNotes": {
+          "type": "array",
+          "description": "List of saved technical request entries with solved state and timestamps."
+        },
         "hk": {
           "type": "string",
           "description": "Housekeeping request note.",
           "maxLength": 500
         },
+        "hkNotes": {
+          "type": "array",
+          "description": "List of saved housekeeping request entries with solved state and timestamps."
+        },
         "resepsiyon": {
           "type": "string",
           "description": "Front desk / reception request note.",
           "maxLength": 500
+        },
+        "resepsiyonNotes": {
+          "type": "array",
+          "description": "List of saved reception request entries with solved state and timestamps."
         },
         "ownerId": {
           "type": "string",
@@ -489,6 +585,387 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "RoomChangeLog": {
+      "title": "RoomChangeLog",
+      "description": "Audit log of reservation and in-house room changes with reasons and operator attribution.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique room change log ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reservationId": {
+          "type": "string",
+          "description": "Reservation document ID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "resCode": {
+          "type": "string",
+          "description": "PNR code.",
+          "maxLength": 32
+        },
+        "guestName": {
+          "type": "string",
+          "description": "Full guest name.",
+          "maxLength": 160
+        },
+        "fromRoomNumber": {
+          "type": "string",
+          "description": "Previous room number.",
+          "maxLength": 16
+        },
+        "toRoomNumber": {
+          "type": "string",
+          "description": "New room number or HAVUZ if unassigned.",
+          "maxLength": 32
+        },
+        "fromCategoryId": {
+          "type": "string",
+          "description": "Previous room category ID.",
+          "maxLength": 32
+        },
+        "toCategoryId": {
+          "type": "string",
+          "description": "New room category ID.",
+          "maxLength": 32
+        },
+        "reason": {
+          "type": "string",
+          "description": "Reason why the room change occurred.",
+          "maxLength": 500
+        },
+        "source": {
+          "type": "string",
+          "description": "Module where the room change was initiated.",
+          "maxLength": 64
+        },
+        "lifecycle": {
+          "type": "string",
+          "description": "Reservation lifecycle at time of change.",
+          "maxLength": 32
+        },
+        "businessDate": {
+          "type": "string",
+          "description": "PMS business date YYYY-MM-DD.",
+          "maxLength": 10
+        },
+        "changedAt": {
+          "type": "string",
+          "description": "Formatted display timestamp.",
+          "maxLength": 64
+        },
+        "changedBy": {
+          "type": "string",
+          "description": "Operator role label.",
+          "maxLength": 120
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Epoch timestamp in milliseconds for sorting."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of authenticated workspace owner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "reservationId",
+        "resCode",
+        "guestName",
+        "fromRoomNumber",
+        "toRoomNumber",
+        "reason",
+        "source",
+        "businessDate",
+        "changedAt",
+        "changedBy",
+        "createdAtMs",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ArchivedRoomRequest": {
+      "title": "ArchivedRoomRequest",
+      "description": "Archived departmental room requests moved upon guest check-out.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique archive document ID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "roomNumber": {
+          "type": "string",
+          "description": "Room number identifier.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "reservationId": {
+          "type": "string",
+          "description": "Checked-out reservation document ID.",
+          "maxLength": 128
+        },
+        "resCode": {
+          "type": "string",
+          "description": "Reservation PNR code.",
+          "maxLength": 32
+        },
+        "guestName": {
+          "type": "string",
+          "description": "Checked-out guest full name.",
+          "maxLength": 120
+        },
+        "checkIn": {
+          "type": "string",
+          "description": "Check-in date YYYY-MM-DD.",
+          "maxLength": 10
+        },
+        "checkOut": {
+          "type": "string",
+          "description": "Check-out date YYYY-MM-DD.",
+          "maxLength": 10
+        },
+        "checkedOutAt": {
+          "type": "string",
+          "description": "Time of check-out.",
+          "maxLength": 32
+        },
+        "businessDate": {
+          "type": "string",
+          "description": "PMS business date YYYY-MM-DD when archived.",
+          "maxLength": 10
+        },
+        "teknikNotes": {
+          "type": "array",
+          "description": "Archived technical request entries."
+        },
+        "hkNotes": {
+          "type": "array",
+          "description": "Archived housekeeping request entries."
+        },
+        "resepsiyonNotes": {
+          "type": "array",
+          "description": "Archived reception request entries."
+        },
+        "archivedAtMs": {
+          "type": "number",
+          "description": "Epoch timestamp in milliseconds when archived."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of authenticated workspace owner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "roomNumber",
+        "reservationId",
+        "resCode",
+        "guestName",
+        "businessDate",
+        "archivedAtMs",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GuestProfile": {
+      "title": "GuestProfile",
+      "description": "CRM profile storing guest preferences, passport/ID info, VIP tier, and blacklist status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fullNameNormalized": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "passportOrId": { "type": "string", "maxLength": 48 },
+        "nationality": { "type": "string", "maxLength": 64 },
+        "vipTier": { "type": "string", "enum": ["STANDARD", "VIP", "VVIP", "BLACKLIST"] },
+        "preferredRoom": { "type": "string", "maxLength": 16 },
+        "preferredFloor": { "type": "string", "maxLength": 32 },
+        "pillowPreference": { "type": "string", "maxLength": 80 },
+        "allergiesOrNotes": { "type": "string", "maxLength": 500 },
+        "blacklistReason": { "type": "string", "maxLength": 500 },
+        "updatedAtMs": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "firstName", "lastName", "vipTier", "ownerId", "createdAt", "updatedAt"]
+    },
+    "LostFoundItem": {
+      "title": "LostFoundItem",
+      "description": "Lost and found item linked to room and stay history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 48 },
+        "description": { "type": "string", "maxLength": 500 },
+        "roomNumber": { "type": "string", "maxLength": 16 },
+        "reservationId": { "type": "string", "maxLength": 128 },
+        "resCode": { "type": "string", "maxLength": 32 },
+        "guestName": { "type": "string", "maxLength": 160 },
+        "foundDate": { "type": "string", "maxLength": 10 },
+        "foundBy": { "type": "string", "maxLength": 80 },
+        "storageLocation": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["FOUND", "CONTACTED", "SHIPPED", "PICKED_UP", "DISPOSED"] },
+        "contactNotes": { "type": "string", "maxLength": 500 },
+        "resolvedAt": { "type": "string", "maxLength": 64 },
+        "createdAtMs": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "itemName", "foundDate", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "PosCatalogItem": {
+      "title": "PosCatalogItem",
+      "description": "Minibar, F&B, laundry, and quick-post service catalog item with stock tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 48 },
+        "unitPriceTl": { "type": "number" },
+        "stockQty": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "unitPriceTl", "isActive", "ownerId", "createdAt", "updatedAt"]
+    },
+    "MaintenanceTask": {
+      "title": "MaintenanceTask",
+      "description": "Preventive maintenance schedule and engineering repair log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "assetType": { "type": "string", "maxLength": 64 },
+        "roomNumber": { "type": "string", "maxLength": 16 },
+        "scheduleType": { "type": "string", "enum": ["RECURRING", "ONE_TIME"] },
+        "frequencyDays": { "type": "integer" },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "lastCompletedDate": { "type": "string", "maxLength": 10 },
+        "vendorName": { "type": "string", "maxLength": 120 },
+        "estimatedCostTl": { "type": "number" },
+        "actualCostTl": { "type": "number" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "IN_PROGRESS", "COMPLETED"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "oooLostNights": { "type": "integer" },
+        "completedBy": { "type": "string", "maxLength": 80 },
+        "createdAtMs": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "dueDate", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "RatePlan": {
+      "title": "RatePlan",
+      "description": "Seasonal pricing rules, promo codes, corporate contracts, and OTA channel commissions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 32 },
+        "planType": { "type": "string", "enum": ["SEASONAL", "PROMO", "CORPORATE", "CHANNEL"] },
+        "channelName": { "type": "string", "maxLength": 32 },
+        "categoryId": { "type": "string", "maxLength": 32 },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "adjustmentType": { "type": "string", "enum": ["PERCENT", "FIXED_EUR"] },
+        "adjustmentValue": { "type": "number" },
+        "promoCode": { "type": "string", "maxLength": 32 },
+        "commissionPercent": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "planType", "isActive", "ownerId", "createdAt", "updatedAt"]
+    },
+    "ShiftReconciliation": {
+      "title": "ShiftReconciliation",
+      "description": "Shift cash drawer count and expected-vs-actual variance reconciliation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "businessDate": { "type": "string", "maxLength": 10 },
+        "shiftName": { "type": "string", "maxLength": 48 },
+        "operator": { "type": "string", "maxLength": 120 },
+        "expectedTry": { "type": "number" },
+        "countedTry": { "type": "number" },
+        "expectedEur": { "type": "number" },
+        "countedEur": { "type": "number" },
+        "expectedUsd": { "type": "number" },
+        "countedUsd": { "type": "number" },
+        "varianceNote": { "type": "string", "maxLength": 500 },
+        "savedAt": { "type": "string", "maxLength": 64 },
+        "createdAtMs": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "businessDate", "shiftName", "ownerId", "createdAt", "updatedAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Unified operational audit log across roles, rooms, folios, and system actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 120 },
+        "module": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 600 },
+        "performedBy": { "type": "string", "maxLength": 120 },
+        "performedByRole": { "type": "string", "maxLength": 48 },
+        "businessDate": { "type": "string", "maxLength": 10 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "createdAtMs": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "action", "module", "details", "performedByRole", "createdAtMs", "ownerId", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -504,6 +981,10 @@
       "schema": { "$ref": "#/entities/RoomRequest" },
       "description": "Real-time departmental notes (Teknik, HK, Resepsiyon) per room."
     },
+    "/room_change_logs/{logId}": {
+      "schema": { "$ref": "#/entities/RoomChangeLog" },
+      "description": "Audit log of room changes with reasons across all modules."
+    },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Hotel admin UID registry."
@@ -515,6 +996,38 @@
     "/end_of_day_logs/{reportId}": {
       "schema": { "$ref": "#/entities/EndOfDayLog" },
       "description": "Historical End-of-Day operational and financial snapshots."
+    },
+    "/archived_room_requests/{archiveId}": {
+      "schema": { "$ref": "#/entities/ArchivedRoomRequest" },
+      "description": "Archived room request records moved out of active views upon guest check-out."
+    },
+    "/guest_profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/GuestProfile" },
+      "description": "Guest CRM, VIP tiers, preferences, and blacklist registry."
+    },
+    "/lost_and_found/{itemId}": {
+      "schema": { "$ref": "#/entities/LostFoundItem" },
+      "description": "Lost and found item tracking linked to rooms and reservations."
+    },
+    "/pos_catalog/{itemId}": {
+      "schema": { "$ref": "#/entities/PosCatalogItem" },
+      "description": "Minibar and F&B POS catalog items and stock levels."
+    },
+    "/maintenance_tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/MaintenanceTask" },
+      "description": "Preventive maintenance schedule and engineering logs."
+    },
+    "/rate_plans/{planId}": {
+      "schema": { "$ref": "#/entities/RatePlan" },
+      "description": "Seasonal pricing rules, promo codes, and OTA channels."
+    },
+    "/shift_reconciliations/{recId}": {
+      "schema": { "$ref": "#/entities/ShiftReconciliation" },
+      "description": "Shift cash drawer reconciliation records."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "System-wide role and operational audit trail."
     }
   }
 }

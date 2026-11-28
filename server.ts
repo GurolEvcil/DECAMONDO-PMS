@@ -1,4 +1,5 @@
 import express from "express";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -71,7 +72,7 @@ async function fetchTcmbTodayRates(): Promise<TcmbRatesPayload> {
     const response = await fetch("https://www.tcmb.gov.tr/kurlar/today.xml", {
       signal: controller.signal,
       headers: {
-        "User-Agent": "StayFlowPMS/1.0 (+TCMB-Kur-Entegrasyonu)",
+        "User-Agent": "DecamondoBosphorusPMS/1.0 (+TCMB-Kur-Entegrasyonu)",
         Accept: "application/xml, text/xml, */*",
       },
     });
@@ -111,9 +112,21 @@ async function fetchTcmbTodayRates(): Promise<TcmbRatesPayload> {
 
 async function startServer() {
   const app = express();
-  const port = Number(process.env.PORT) || 3000;
+  const portArgIdx = process.argv.indexOf("--port");
+  const cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
+  const envPort = Number(process.env.PORT);
+  const port =
+    Number.isFinite(cliPort) && cliPort > 0
+      ? cliPort
+      : Number.isFinite(envPort) && envPort > 0
+        ? envPort
+        : 3000;
 
   app.use(express.json());
+
+  app.get("/api/health", (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
 
   app.get("/api/tcmb-rates", async (_req, res) => {
     try {
@@ -130,7 +143,18 @@ async function startServer() {
     }
   });
 
-  if (process.env.NODE_ENV !== "production") {
+  const distDir = path.resolve(__dirname, "dist");
+  const distIndexPath = path.join(distDir, "index.html");
+  const hasDistBuild = fs.existsSync(distIndexPath);
+  const isExplicitDev =
+    process.env.NODE_ENV === "development" ||
+    process.env.DISABLE_HMR === "true" ||
+    process.execArgv.some((arg) => arg.includes("tsx")) ||
+    process.argv.some((arg) => arg.includes("tsx"));
+  const useProductionStatic =
+    process.env.NODE_ENV === "production" || (hasDistBuild && !isExplicitDev);
+
+  if (!useProductionStatic) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -138,16 +162,27 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, "dist");
     app.use(express.static(distDir));
-    app.get("/{*splat}", (_req, res) => {
-      res.sendFile(path.join(distDir, "index.html"));
+    app.get("*", (_req, res) => {
+      res.sendFile(distIndexPath);
     });
   }
 
-  app.listen(port, "0.0.0.0", () => {
-    console.log(`StayFlow PMS server running on http://0.0.0.0:${port}`);
+  const server = app.listen(port, "0.0.0.0", () => {
+    console.log(
+      `Decamondo Bosphorus PMS server running on http://0.0.0.0:${port} (mode=${
+        useProductionStatic ? "production" : "development"
+      })`
+    );
+  });
+
+  server.on("error", (err) => {
+    console.error("Failed to start server:", err);
+    process.exit(1);
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("Fatal server startup error:", err);
+  process.exit(1);
+});

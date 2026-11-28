@@ -385,6 +385,13 @@ export default function RoomStatusHistoryPanel({
                   {renderTransitionBadge(entry.toValue, entry.changeType)}
                 </div>
 
+                {entry.reason && (
+                  <div className="px-2 py-1.5 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-800">
+                    <span className="font-extrabold text-slate-600">SEBEP: </span>
+                    <span className="font-semibold">{entry.reason}</span>
+                  </div>
+                )}
+
                 {/* Kullanıcı Aksiyonu ve Kaynak */}
                 <div className="text-[11px] text-slate-700 font-medium flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
                   <span>{entry.actionLabel}</span>

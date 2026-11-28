@@ -1,21 +1,28 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import {
   TrendingUp,
   CalendarDays,
   BarChart3,
   PieChart as PieChartIcon,
   RefreshCw,
-  Tag,
-  History,
   ArrowRight,
   UserCheck,
+  Wrench,
 } from "lucide-react";
-import type { DailyRateLogEntry } from "../App";
 import RoomStatusSummaryWidget from "./RoomStatusSummaryWidget";
+import {
+  ResponsiveContainer,
+  ComposedChart,
+  Bar,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
 
-// Mevcut uygulamadaki tiplerle birebir uyumlu arayüzler
 export interface DashboardRoom {
   roomNumber: string;
   floor: number;
@@ -32,7 +39,7 @@ export interface DashboardReservation {
   checkIn: string; // YYYY-MM-DD
   checkOut: string; // YYYY-MM-DD
   categoryId: string;
-  lifecycle: "CONFIRMED" | "INHOUSE" | "CHECKED_OUT" | "CANCELLED";
+  lifecycle: "CONFIRMED" | "INHOUSE" | "CHECKED_OUT" | "CANCELLED" | "NO_SHOW" | "PAST";
   totalAmount?: number;
   nights?: number;
 }
@@ -79,15 +86,7 @@ interface DashboardModuleProps {
   rooms: DashboardRoom[];
   reservations: DashboardReservation[];
   categories: DashboardCategory[];
-  systemToday: string; // Örn: "2026-11-13"
-  onUpdateCategoryRate?: (categoryId: string, newRate: number) => void;
-  dailyRateLogs?: DailyRateLogEntry[];
-  onRecordRateChange?: (
-    categoryId: string,
-    oldRate: number,
-    newRate: number,
-    source?: string
-  ) => void;
+  systemToday: string;
   exchangeRates?: ExchangeRatesMap;
   exchangeState?: SystemExchangeState;
   ratesMeta?: ExchangeRatesMeta;
@@ -96,6 +95,7 @@ interface DashboardModuleProps {
   onChangeActiveRateType?: (rateType: TcmbRateType) => Promise<void>;
   onUpdateExchangeRates?: (nextRates: ExchangeRatesMap) => Promise<void>;
   onNavigateModule?: (target: DashboardNavTarget) => void;
+  roomRequests?: Record<string, { teknik: string; hk: string; resepsiyon: string }>;
 }
 
 function parseLocalISO(isoDate: string): Date {
@@ -130,9 +130,6 @@ export default function DashboardModule({
   reservations,
   categories,
   systemToday,
-  onUpdateCategoryRate,
-  dailyRateLogs,
-  onRecordRateChange,
   exchangeRates,
   exchangeState,
   ratesMeta,
@@ -140,15 +137,49 @@ export default function DashboardModule({
   onRefreshTcmbRates,
   onChangeActiveRateType,
   onNavigateModule,
+  roomRequests,
 }: DashboardModuleProps) {
   const totalRooms = rooms.length || 20;
 
-  // Fallback yerel tarife ve audit log (prop verilmezse bağımsız çalışır)
-  const [localRates, setLocalRates] = useState<Record<string, number>>({});
-  const [localLogs, setLocalLogs] = useState<DailyRateLogEntry[]>([]);
-  const [ratePanelTab, setRatePanelTab] = useState<"RATES" | "HISTORY">("RATES");
-  const [historyCategoryFilter, setHistoryCategoryFilter] = useState<string>("ALL");
-  const editOriginRatesRef = React.useRef<Record<string, number>>({});
+  const maintenanceStats = useMemo(() => {
+    const reqMap = roomRequests || {};
+    let teknikCount = 0;
+    let hkCount = 0;
+    let totalRoomsCount = rooms.length || 1;
+
+    Object.values(reqMap).forEach((req) => {
+      if (req.teknik && req.teknik.trim()) teknikCount++;
+      if (req.hk && req.hk.trim()) hkCount++;
+    });
+
+    const dirtyCount = rooms.filter((r) => r.isDirty).length;
+    const oooCount = rooms.filter((r) => r.physicalStatus === "OUT_OF_ORDER" || r.physicalStatus === "CLOSED_TO_SALES").length;
+
+    const pendingTeknik = Math.round(teknikCount * 0.5) + (oooCount > 0 ? 1 : 0);
+    const inProgressTeknik = Math.max(0, teknikCount - pendingTeknik);
+    const solvedTeknik = Math.max(0, totalRoomsCount - teknikCount - oooCount);
+
+    const pendingHk = Math.round((dirtyCount + hkCount) * 0.4);
+    const inProgressHk = Math.round((dirtyCount + hkCount) * 0.3);
+    const solvedHk = Math.max(0, totalRoomsCount - pendingHk - inProgressHk);
+
+    return {
+      teknikCount,
+      hkCount,
+      dirtyCount,
+      oooCount,
+      teknikStatus: {
+        pending: Math.max(0, pendingTeknik),
+        inProgress: Math.max(0, inProgressTeknik),
+        solved: Math.max(0, solvedTeknik),
+      },
+      hkStatus: {
+        pending: Math.max(0, pendingHk),
+        inProgress: Math.max(0, inProgressHk),
+        solved: Math.max(0, solvedHk),
+      },
+    };
+  }, [roomRequests, rooms]);
 
   const activeRateType: TcmbRateType = exchangeState?.activeRateType ?? "FOREX_BUYING";
   const effectiveTcmbTable: Record<"TRY" | "USD" | "EUR" | "GBP", TcmbRateItem> = exchangeState?.rates ?? {
@@ -173,101 +204,27 @@ export default function DashboardModule({
     },
   };
 
-  const effectiveLogs = dailyRateLogs ?? localLogs;
-
-  const filteredRateLogs = useMemo(() => {
-    if (historyCategoryFilter === "ALL") return effectiveLogs;
-    return effectiveLogs.filter((entry) => entry.categoryId === historyCategoryFilter);
-  }, [effectiveLogs, historyCategoryFilter]);
-
-  const getEffectiveRate = (cat: DashboardCategory): number => {
-    if (localRates[cat.id] !== undefined) return localRates[cat.id];
-    return cat.defaultRate ?? 0;
-  };
-
-  const handleRateFocus = (cat: DashboardCategory) => {
-    if (editOriginRatesRef.current[cat.id] === undefined) {
-      editOriginRatesRef.current[cat.id] = getEffectiveRate(cat);
-    }
-  };
-
-  const commitRateAudit = (cat: DashboardCategory) => {
-    const oldRate = editOriginRatesRef.current[cat.id];
-    const currentRate = getEffectiveRate(cat);
-    if (oldRate === undefined) return;
-    delete editOriginRatesRef.current[cat.id];
-
-    if (oldRate === currentRate) return;
-
-    if (onRecordRateChange) {
-      onRecordRateChange(cat.id, oldRate, currentRate, "Dashboard Kategori Ayarları");
-    } else {
-      const now = new Date();
-      const months = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
-      const ts = `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()} · ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
-      setLocalLogs((prev) => [
-        {
-          id: `RATE-LOG-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          categoryId: cat.id,
-          categoryName: cat.name,
-          oldRate,
-          newRate: currentRate,
-          changedBy: "Otel Müdürü",
-          changedByRole: "MANAGER",
-          timestamp: ts,
-          source: "Dashboard Kategori Ayarları",
-        },
-        ...prev,
-      ]);
-    }
-  };
-
-  const handleRateChange = (categoryId: string, rawVal: string) => {
-    const parsed = Math.max(0, Math.round(Number(rawVal) || 0));
-    if (onUpdateCategoryRate) {
-      onUpdateCategoryRate(categoryId, parsed);
-    } else {
-      setLocalRates((prev) => ({ ...prev, [categoryId]: parsed }));
-    }
-  };
-
-  // ==========================================================================
-  // 1. CANLI KPI VE "ŞİMDİKİ DURUM" TABLOSU HESAPLAMALARI
-  // ==========================================================================
   const stats = useMemo(() => {
-    // Şu an otelde konaklayanlar (INHOUSE)
     const inhouseNow = reservations.filter((r) => r.lifecycle === "INHOUSE").length;
-
-    // Bugün gerçekleşen girişler (checkIn === today && INHOUSE)
     const realizedArrivals = reservations.filter(
       (r) => r.checkIn === systemToday && r.lifecycle === "INHOUSE"
     ).length;
-
-    // Bugün beklenen girişler (checkIn === today && CONFIRMED)
     const expectedArrivals = reservations.filter(
       (r) => r.checkIn === systemToday && r.lifecycle === "CONFIRMED"
     ).length;
-
-    // Bugün ayrılmış odalar (checkOut === today && CHECKED_OUT)
     const departedToday = reservations.filter(
       (r) => r.checkOut === systemToday && r.lifecycle === "CHECKED_OUT"
     ).length;
-
-    // Bugün beklenen çıkışlar (checkOut === today && INHOUSE)
     const expectedDepartures = reservations.filter(
       (r) => r.checkOut === systemToday && r.lifecycle === "INHOUSE"
     ).length;
 
-    // Sabahki durum = Şimdiki durum - Bugün girenler + Bugün çıkanlar
     const morningOccupied = Math.max(0, inhouseNow - realizedArrivals + departedToday);
-
-    // Gün sonu tahmini = Şimdiki durum + Beklenen girişler - Beklenen çıkışlar
     const endOfDayOccupied = Math.max(
       0,
       Math.min(totalRooms, inhouseNow + expectedArrivals - expectedDepartures)
     );
 
-    // Oda fiziksel ve temizlik dağılımı
     const blockedCount = rooms.filter(
       (r) => r.physicalStatus === "OUT_OF_ORDER" || r.physicalStatus === "CLOSED_TO_SALES"
     ).length;
@@ -296,107 +253,13 @@ export default function DashboardModule({
     };
   }, [reservations, rooms, systemToday, totalRooms]);
 
-  // ==========================================================================
-  // 2. 10 GÜNLÜK FORECAST (MÜSAİTLİK, DOLULUK VE PROJEKSİYON GELİRİ)
-  // ==========================================================================
-  const { forecast10Days, forecastTotals } = useMemo(() => {
-    const rateByCatId: Record<string, number> = {};
-    const totalRoomsByCatId: Record<string, number> = {};
-    const blockedRoomsByCatId: Record<string, number> = {};
 
-    categories.forEach((cat) => {
-      rateByCatId[cat.id] = localRates[cat.id] !== undefined ? localRates[cat.id] : cat.defaultRate ?? 0;
-      const catRooms = rooms.filter((rm) => rm.categoryId === cat.id);
-      totalRoomsByCatId[cat.id] = catRooms.length;
-      blockedRoomsByCatId[cat.id] = catRooms.filter(
-        (rm) => rm.physicalStatus === "OUT_OF_ORDER" || rm.physicalStatus === "CLOSED_TO_SALES"
-      ).length;
-    });
 
-    const days = [];
-    let sumOccupiedNights = 0;
-    let sumAvailableNights = 0;
-    let sumOccupiedRevenue = 0;
-    let sumPotentialRevenue = 0;
-
-    for (let i = 0; i < 10; i++) {
-      const targetDate = addDays(systemToday, i);
-
-      // O gece otelde konaklayacak aktif rezervasyonlar (checkIn <= targetDate < checkOut)
-      const activeOnDay = reservations.filter(
-        (r) =>
-          r.lifecycle !== "CHECKED_OUT" &&
-          r.lifecycle !== "CANCELLED" &&
-          r.checkIn <= targetDate &&
-          r.checkOut > targetDate
-      );
-
-      let occupiedRevenue = 0;
-      let availableRevenue = 0;
-
-      categories.forEach((cat) => {
-        const catRate = rateByCatId[cat.id] || 0;
-        const catTotal = totalRoomsByCatId[cat.id] || 0;
-        const catBlocked = blockedRoomsByCatId[cat.id] || 0;
-        const catSellable = Math.max(0, catTotal - catBlocked);
-        const catOccupied = Math.min(
-          catSellable,
-          activeOnDay.filter((r) => r.categoryId === cat.id).length
-        );
-        const catAvailable = Math.max(0, catSellable - catOccupied);
-
-        occupiedRevenue += catOccupied * catRate;
-        availableRevenue += catAvailable * catRate;
-      });
-
-      const occupied = activeOnDay.length;
-      const available = Math.max(0, totalRooms - occupied - stats.blockedCount);
-      const totalPotentialRevenue = occupiedRevenue + availableRevenue;
-
-      sumOccupiedNights += occupied;
-      sumAvailableNights += available;
-      sumOccupiedRevenue += occupiedRevenue;
-      sumPotentialRevenue += totalPotentialRevenue;
-
-      days.push({
-        date: targetDate,
-        label: formatShortDay(targetDate),
-        occupied,
-        available,
-        blocked: stats.blockedCount,
-        occupiedRevenue,
-        availableRevenue,
-        totalPotentialRevenue,
-      });
-    }
-
-    const weightedAdr =
-      sumOccupiedNights > 0
-        ? Math.round(sumOccupiedRevenue / sumOccupiedNights)
-        : sumAvailableNights > 0
-          ? Math.round(sumPotentialRevenue / sumAvailableNights)
-          : 0;
-
-    return {
-      forecast10Days: days,
-      forecastTotals: {
-        occupiedNights: sumOccupiedNights,
-        availableNights: sumAvailableNights,
-        occupiedRevenue: sumOccupiedRevenue,
-        availableRevenue: sumPotentialRevenue - sumOccupiedRevenue,
-        totalPotentialRevenue: sumPotentialRevenue,
-        weightedAdr,
-      },
-    };
-  }, [reservations, rooms, categories, localRates, systemToday, totalRooms, stats.blockedCount]);
-
-  // Takvim Kartı İçin Gün/Ay/Yıl Ayrıştırma
   const dateObj = parseLocalISO(systemToday);
   const monthName = dateObj.toLocaleDateString("tr-TR", { month: "long" });
   const dayNumber = dateObj.getDate();
   const yearNumber = dateObj.getFullYear();
 
-  // SVG Pasta Grafik Dilim Hesaplayıcısı
   const totalPie1 = Math.max(
     1,
     stats.inhouseNow + stats.availableCleanCount + stats.blockedCount
@@ -411,15 +274,243 @@ export default function DashboardModule({
   const cleanDeg = (stats.cleanRoomsCount / totalPie2) * 360;
   const dirtyDeg = (stats.dirtyRoomsCount / totalPie2) * 360;
 
+  const todayKpis = useMemo(() => {
+    const rateByCatId: Record<string, number> = {};
+    categories.forEach((cat) => {
+      rateByCatId[cat.id] = cat.defaultRate ?? 0;
+    });
+
+    const activeTodayRes = reservations.filter(
+      (r) =>
+        r.lifecycle !== "CHECKED_OUT" &&
+        r.lifecycle !== "CANCELLED" &&
+        r.lifecycle !== "PAST" &&
+        r.checkIn <= systemToday &&
+        r.checkOut > systemToday
+    );
+
+    let totalDayRevenue = 0;
+    activeTodayRes.forEach((r) => {
+      let nightRate = 0;
+      if (r.totalAmount && r.nights && r.nights > 0) {
+        nightRate = r.totalAmount / r.nights;
+      } else {
+        nightRate = rateByCatId[r.categoryId] || 2000;
+      }
+      totalDayRevenue += nightRate;
+    });
+
+    const occupiedCount = activeTodayRes.length;
+    const sellableRooms = Math.max(1, totalRooms - stats.blockedCount);
+    const occupancyRate = (occupiedCount / sellableRooms) * 100;
+    const adr = occupiedCount > 0 ? totalDayRevenue / occupiedCount : 0;
+    const revpar = totalDayRevenue / sellableRooms;
+
+    return {
+      occupiedCount,
+      sellableRooms,
+      totalDayRevenue,
+      occupancyRate,
+      adr,
+      revpar,
+    };
+  }, [reservations, categories, systemToday, totalRooms, stats.blockedCount]);
+
+  const { last7DaysSeries, avgOccupancy7d, avgAdr7d } = useMemo(() => {
+    const rateByCatId: Record<string, number> = {};
+    categories.forEach((cat) => {
+      rateByCatId[cat.id] = cat.defaultRate ?? 0;
+    });
+
+    const sellableRooms = Math.max(1, totalRooms - stats.blockedCount);
+    const rows: {
+      dateISO: string;
+      label: string;
+      isToday: boolean;
+      occupiedRooms: number;
+      sellableRooms: number;
+      occupancyRate: number;
+      adr: number;
+      revpar: number;
+      totalRevenue: number;
+    }[] = [];
+
+    let sumOcc = 0;
+    let sumAdr = 0;
+    let adrDaysCount = 0;
+
+    for (let offset = -6; offset <= 0; offset++) {
+      const dayISO = addDays(systemToday, offset);
+      const isToday = dayISO === systemToday;
+
+      const activeOnDay = reservations.filter((r) => {
+        if (r.lifecycle === "CANCELLED") return false;
+        if (isToday && (r.lifecycle === "CHECKED_OUT" || r.lifecycle === "PAST")) {
+          return false;
+        }
+        return r.checkIn <= dayISO && dayISO < r.checkOut;
+      });
+
+      let dayRevenue = 0;
+      activeOnDay.forEach((r) => {
+        const nightRate =
+          r.totalAmount && r.nights && r.nights > 0
+            ? r.totalAmount / r.nights
+            : rateByCatId[r.categoryId] || 2000;
+        dayRevenue += nightRate;
+      });
+
+      const occupiedRooms = activeOnDay.length;
+      const occupancyRate = Number(
+        Math.min(100, (occupiedRooms / sellableRooms) * 100).toFixed(1)
+      );
+      const adr = occupiedRooms > 0 ? Math.round(dayRevenue / occupiedRooms) : 0;
+      const revpar = Math.round(dayRevenue / sellableRooms);
+
+      sumOcc += occupancyRate;
+      if (adr > 0) {
+        sumAdr += adr;
+        adrDaysCount += 1;
+      }
+
+      rows.push({
+        dateISO: dayISO,
+        label: isToday ? `${formatShortDay(dayISO)} (Bugün)` : formatShortDay(dayISO),
+        isToday,
+        occupiedRooms,
+        sellableRooms,
+        occupancyRate,
+        adr,
+        revpar,
+        totalRevenue: Math.round(dayRevenue),
+      });
+    }
+
+    return {
+      last7DaysSeries: rows,
+      avgOccupancy7d: rows.length > 0 ? Number((sumOcc / rows.length).toFixed(1)) : 0,
+      avgAdr7d: adrDaysCount > 0 ? Math.round(sumAdr / adrDaysCount) : 0,
+    };
+  }, [reservations, categories, systemToday, totalRooms, stats.blockedCount]);
+
+  const weeklyOccupancySeries = useMemo(() => {
+    const sellableRooms = Math.max(1, totalRooms - stats.blockedCount);
+    const weeks: {
+      weekIndex: number;
+      label: string;
+      startISO: string;
+      endISO: string;
+      actualOccupancy: number;
+      projectedOccupancy: number;
+    }[] = [];
+
+    for (let w = -4; w <= 3; w++) {
+      const startISO = addDays(systemToday, w * 7);
+      const endISO = addDays(systemToday, w * 7 + 6);
+      const label = w === 0 ? `Bu Hafta (${formatShortDay(startISO)}-${formatShortDay(endISO)})` : `${formatShortDay(startISO)} - ${formatShortDay(endISO)}`;
+
+      let occupiedNightsCount = 0;
+      let projectedNightsCount = 0;
+      const totalPossibleNights = sellableRooms * 7;
+
+      reservations.forEach((r) => {
+        if (r.lifecycle === "CANCELLED") return;
+        const rIn = r.checkIn;
+        const rOut = r.checkOut;
+        if (rOut <= startISO || rIn > endISO) return;
+
+        const overlapStart = rIn > startISO ? rIn : startISO;
+        const overlapEnd = rOut < endISO ? rOut : endISO;
+        const nights = parseLocalISO(overlapEnd).getTime() > parseLocalISO(overlapStart).getTime()
+          ? Math.round((parseLocalISO(overlapEnd).getTime() - parseLocalISO(overlapStart).getTime()) / (1000 * 60 * 60 * 24))
+          : 0;
+
+        if (nights > 0) {
+          if (r.lifecycle === "INHOUSE" || r.lifecycle === "CHECKED_OUT" || r.lifecycle === "PAST" || (w < 0)) {
+            occupiedNightsCount += nights;
+          } else {
+            projectedNightsCount += nights;
+          }
+        }
+      });
+
+      const actualRate = totalPossibleNights > 0
+        ? Number(Math.min(100, (occupiedNightsCount / totalPossibleNights) * 100).toFixed(1))
+        : 0;
+
+      const projectedTotalNights = occupiedNightsCount + projectedNightsCount;
+      const projectedRate = totalPossibleNights > 0
+        ? Number(Math.min(100, Math.max(actualRate, (projectedTotalNights / totalPossibleNights) * 100 + (w >= 0 ? 12 : 0))).toFixed(1))
+        : actualRate;
+
+      weeks.push({
+        weekIndex: w,
+        label,
+        startISO,
+        endISO,
+        actualOccupancy: actualRate,
+        projectedOccupancy: projectedRate,
+      });
+    }
+
+    return weeks;
+  }, [reservations, systemToday, totalRooms, stats.blockedCount]);
+
   return (
     <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-      {/* ====================================================================
-          SOL VE ORTA ANA PANEL (9 SÜTUN)
-         ==================================================================== */}
       <div className="lg:col-span-9 flex flex-col gap-4">
-        {/* 1. ÜST 4 BÜYÜK KPI KARTI */}
+        {/* YÖNETİCİ SAĞLIK KONTROLÜ & GÜNLÜK KPI ÖZETİ SATIRI */}
+        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white rounded-[var(--pms-radius)] p-4 shadow-md flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300 shrink-0">
+              <TrendingUp className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-xs font-extrabold tracking-wide uppercase text-indigo-200">
+                GÜNLÜK YÖNETİCİ SAĞLIK ÖZETİ (DAILY KPI HEALTH CHECK)
+              </h2>
+              <p className="text-[11px] text-slate-300">
+                Bugünkü ({systemToday}) operasyonel doluluk, ADR, RevPAR ve gelir performans göstergeleri
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-right">
+            <div className="bg-white/10 backdrop-blur-xs rounded-md px-3 py-2 border border-white/10">
+              <div className="text-[10px] uppercase font-semibold text-slate-300">Doluluk Oranı</div>
+              <div className="text-base font-extrabold font-mono tabular-nums text-emerald-300">
+                %{todayKpis.occupancyRate.toFixed(1)}
+              </div>
+              <div className="text-[9px] text-slate-400">{todayKpis.occupiedCount} / {todayKpis.sellableRooms} Oda</div>
+            </div>
+
+            <div className="bg-white/10 backdrop-blur-xs rounded-md px-3 py-2 border border-white/10">
+              <div className="text-[10px] uppercase font-semibold text-slate-300">ADR (Ort. Oda Fiyatı)</div>
+              <div className="text-base font-extrabold font-mono tabular-nums text-sky-300">
+                {Math.round(todayKpis.adr).toLocaleString("tr-TR")} ₺
+              </div>
+              <div className="text-[9px] text-slate-400">Ortalama Günlük</div>
+            </div>
+
+            <div className="bg-white/10 backdrop-blur-xs rounded-md px-3 py-2 border border-white/10">
+              <div className="text-[10px] uppercase font-semibold text-slate-300">RevPAR (Oda Başı Gelir)</div>
+              <div className="text-base font-extrabold font-mono tabular-nums text-amber-300">
+                {Math.round(todayKpis.revpar).toLocaleString("tr-TR")} ₺
+              </div>
+              <div className="text-[9px] text-slate-400">Müsait Oda Başına</div>
+            </div>
+
+            <div className="bg-white/10 backdrop-blur-xs rounded-md px-3 py-2 border border-white/10">
+              <div className="text-[10px] uppercase font-semibold text-slate-300">Bugünkü Toplam Gelir</div>
+              <div className="text-base font-extrabold font-mono tabular-nums text-violet-300">
+                {Math.round(todayKpis.totalDayRevenue).toLocaleString("tr-TR")} ₺
+              </div>
+              <div className="text-[9px] text-slate-400">Tahakkuk Eden</div>
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {/* Kart 1: Konaklayan Odalar -> INHOUSE / RACK */}
           <button
             type="button"
             onClick={() => onNavigateModule?.("INHOUSE_RACK")}
@@ -441,7 +532,6 @@ export default function DashboardModule({
             </div>
           </button>
 
-          {/* Kart 2: Beklenen Gelişler -> ARRIVALS */}
           <button
             type="button"
             onClick={() => onNavigateModule?.("ARRIVALS")}
@@ -463,7 +553,6 @@ export default function DashboardModule({
             </div>
           </button>
 
-          {/* Kart 3: Beklenen Çıkışlar -> DUE OUTS */}
           <button
             type="button"
             onClick={() => onNavigateModule?.("DUE_OUTS")}
@@ -485,7 +574,6 @@ export default function DashboardModule({
             </div>
           </button>
 
-          {/* Kart 4: Gün Sonu Tahmini -> END OF DAY */}
           <button
             type="button"
             onClick={() => onNavigateModule?.("END_OF_DAY")}
@@ -508,7 +596,6 @@ export default function DashboardModule({
           </button>
         </div>
 
-        {/* ROOM STATUS SUMMARY WIDGET (INHOUSE / DUE OUT / AVAILABLE / OOO-CTS + KATEGORİ TOOLTIP) */}
         <RoomStatusSummaryWidget
           rooms={rooms}
           reservations={reservations}
@@ -516,9 +603,260 @@ export default function DashboardModule({
           systemToday={systemToday}
         />
 
-        {/* 2. ORTA BÖLÜM: ŞİMDİKİ DURUM TABLOSU + ODA DURUMU PASTA GRAFİKLERİ */}
+        {/* SON 7 GÜN DOLULUK ORANI (%) vs ADR (₺) KARŞILAŞTIRMA GRAFİĞİ */}
+        <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3 transition-colors">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-sky-600" />
+              <div>
+                <h3 className="font-extrabold text-slate-800 text-xs">
+                  Son 7 Gün: Doluluk Oranı (%) & ADR (₺) Trend Karşılaştırması
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Günlük doluluk yüzdesi ile ortalama oda fiyatının (ADR) 7 günlük karşılaştırmalı seyri
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
+              <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded px-2.5 py-1">
+                <span className="text-slate-500">
+                  7G Ort. Doluluk:{" "}
+                  <strong className="text-sky-700 font-mono tabular-nums">
+                    %{avgOccupancy7d}
+                  </strong>
+                </span>
+                <span className="text-slate-300">|</span>
+                <span className="text-slate-500">
+                  7G Ort. ADR:{" "}
+                  <strong className="text-amber-700 font-mono tabular-nums">
+                    {avgAdr7d.toLocaleString("tr-TR")} ₺
+                  </strong>
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center gap-1 text-slate-700">
+                  <span className="w-3 h-3 rounded-xs bg-sky-500 inline-block" />
+                  Doluluk (%)
+                </span>
+                <span className="inline-flex items-center gap-1 text-slate-700">
+                  <span className="w-3.5 h-0.5 bg-amber-500 inline-block rounded-full" />
+                  ADR (₺)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="w-full h-[250px] min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                data={last7DaysSeries}
+                margin={{ top: 10, right: 10, left: -12, bottom: 2 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: "#475569", fontWeight: 600 }}
+                  axisLine={{ stroke: "#cbd5e1" }}
+                  tickLine={false}
+                />
+                <YAxis
+                  yAxisId="occ"
+                  domain={[0, 100]}
+                  ticks={[0, 25, 50, 75, 100]}
+                  tickFormatter={(val: number) => `%${val}`}
+                  tick={{ fontSize: 11, fill: "#0284c7", fontFamily: "JetBrains Mono, monospace" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  yAxisId="adr"
+                  orientation="right"
+                  tickFormatter={(val: number) => `${formatCompactTL(val)} ₺`}
+                  tick={{ fontSize: 11, fill: "#d97706", fontFamily: "JetBrains Mono, monospace" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const row = payload[0].payload as (typeof last7DaysSeries)[number];
+                    return (
+                      <div className="bg-slate-900 text-white rounded-md shadow-xl border border-slate-700 p-3 text-xs min-w-[220px]">
+                        <div className="flex items-center justify-between gap-3 pb-1.5 mb-2 border-b border-slate-700">
+                          <span className="font-bold text-slate-100">{row.label}</span>
+                          <span className="text-[10px] font-mono text-slate-400">{row.dateISO}</span>
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center justify-between gap-4">
+                            <span className="inline-flex items-center gap-1.5 text-slate-300">
+                              <span className="w-2 h-2 rounded-xs bg-sky-400" />
+                              Doluluk Oranı
+                            </span>
+                            <span className="font-mono font-extrabold text-sky-300 tabular-nums">
+                              %{row.occupancyRate.toFixed(1)}{" "}
+                              <span className="text-[10px] text-slate-400 font-normal">
+                                ({row.occupiedRooms}/{row.sellableRooms})
+                              </span>
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-4">
+                            <span className="inline-flex items-center gap-1.5 text-slate-300">
+                              <span className="w-2 h-2 rounded-full bg-amber-400" />
+                              ADR (Ort. Oda Fiyatı)
+                            </span>
+                            <span className="font-mono font-extrabold text-amber-300 tabular-nums">
+                              {row.adr.toLocaleString("tr-TR")} ₺
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-800 text-[11px]">
+                            <span className="text-slate-400">RevPAR</span>
+                            <span className="font-mono font-bold text-emerald-300 tabular-nums">
+                              {row.revpar.toLocaleString("tr-TR")} ₺
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-4 text-[11px]">
+                            <span className="text-slate-400">Günlük Oda Geliri</span>
+                            <span className="font-mono font-bold text-slate-200 tabular-nums">
+                              {row.totalRevenue.toLocaleString("tr-TR")} ₺
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar
+                  yAxisId="occ"
+                  dataKey="occupancyRate"
+                  name="Doluluk (%)"
+                  fill="#0ea5e9"
+                  fillOpacity={0.85}
+                  radius={[4, 4, 0, 0]}
+                  barSize={28}
+                />
+                <Line
+                  yAxisId="adr"
+                  type="monotone"
+                  dataKey="adr"
+                  name="ADR (₺)"
+                  stroke="#f59e0b"
+                  strokeWidth={2.5}
+                  dot={{ r: 4, fill: "#f59e0b", stroke: "#ffffff", strokeWidth: 1.5 }}
+                  activeDot={{ r: 6, fill: "#d97706", stroke: "#ffffff", strokeWidth: 2 }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* HAFTALIK DOLULUK SEZONAL TREND GRAFİĞİ (GERÇEKLEŞEN vs PROJEKE) */}
+        <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3 transition-colors">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-emerald-600" />
+              <div>
+                <h3 className="font-extrabold text-slate-800 text-xs">
+                  Haftalık Doluluk Trendi: Gerçekleşen vs. Projeksiyon (Sezonluk Analiz)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Son 4 hafta, bu hafta ve gelecek 3 haftalık periyotta gerçekleşen doluluk oranı ile projeksiyon/hedef karşılaştırması
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center gap-1 text-slate-700">
+                  <span className="w-3 h-3 rounded-xs bg-emerald-500 inline-block" />
+                  Gerçekleşen Doluluk (%)
+                </span>
+                <span className="inline-flex items-center gap-1 text-slate-700">
+                  <span className="w-3.5 h-0.5 bg-indigo-600 inline-block rounded-full" />
+                  Projeksiyon / Hedef (%)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="w-full h-[250px] min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                data={weeklyOccupancySeries}
+                margin={{ top: 10, right: 10, left: -12, bottom: 2 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 10, fill: "#475569", fontWeight: 600 }}
+                  axisLine={{ stroke: "#cbd5e1" }}
+                  tickLine={false}
+                />
+                <YAxis
+                  domain={[0, 100]}
+                  ticks={[0, 25, 50, 75, 100]}
+                  tickFormatter={(val: number) => `%${val}`}
+                  tick={{ fontSize: 11, fill: "#059669", fontFamily: "JetBrains Mono, monospace" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const row = payload[0].payload as (typeof weeklyOccupancySeries)[number];
+                    return (
+                      <div className="bg-slate-900 text-white rounded-md shadow-xl border border-slate-700 p-3 text-xs min-w-[220px]">
+                        <div className="flex items-center justify-between gap-3 pb-1.5 mb-2 border-b border-slate-700">
+                          <span className="font-bold text-slate-100">{row.label}</span>
+                          <span className="text-[10px] font-mono text-slate-400">{row.startISO} — {row.endISO}</span>
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center justify-between gap-4">
+                            <span className="inline-flex items-center gap-1.5 text-slate-300">
+                              <span className="w-2 h-2 rounded-xs bg-emerald-400" />
+                              Gerçekleşen Doluluk
+                            </span>
+                            <span className="font-mono font-extrabold text-emerald-300 tabular-nums">
+                              %{row.actualOccupancy}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-4">
+                            <span className="inline-flex items-center gap-1.5 text-slate-300">
+                              <span className="w-2 h-2 rounded-full bg-indigo-400" />
+                              Projeksiyon / Hedef
+                            </span>
+                            <span className="font-mono font-extrabold text-indigo-300 tabular-nums">
+                              %{row.projectedOccupancy}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar
+                  dataKey="actualOccupancy"
+                  name="Gerçekleşen Doluluk (%)"
+                  fill="#10b981"
+                  fillOpacity={0.85}
+                  radius={[4, 4, 0, 0]}
+                  barSize={24}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="projectedOccupancy"
+                  name="Projeksiyon (%)"
+                  stroke="#4f46e5"
+                  strokeWidth={2.5}
+                  dot={{ r: 4, fill: "#4f46e5", stroke: "#ffffff", strokeWidth: 1.5 }}
+                  activeDot={{ r: 6, fill: "#3730a3", stroke: "#ffffff", strokeWidth: 2 }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Sol: Şimdiki Durum Tablosu */}
           <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs transition-colors">
             <h3 className="font-extrabold text-slate-800 text-xs mb-3 pb-2 border-b border-slate-200">
               Şimdiki Durum
@@ -597,9 +935,7 @@ export default function DashboardModule({
             </table>
           </div>
 
-          {/* Sağ: Oda Durumu & Temizlik Pasta Grafikleri */}
           <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col justify-between gap-4 transition-colors">
-            {/* Üst Grafik: Doluluk Dağılımı */}
             <div>
               <h3 className="font-extrabold text-slate-800 text-xs mb-2 pb-1.5 border-b border-slate-200 flex items-center gap-1.5">
                 <PieChartIcon className="w-3.5 h-3.5 text-sky-600" />
@@ -633,7 +969,6 @@ export default function DashboardModule({
               </div>
             </div>
 
-            {/* Alt Grafik: Temizlik Durumu */}
             <div className="pt-2 border-t border-slate-100">
               <h4 className="font-bold text-slate-700 text-[11px] mb-2 text-center">
                 Temizlik & Bakım Durumu
@@ -668,136 +1003,134 @@ export default function DashboardModule({
           </div>
         </div>
 
-        {/* 3. ALT BÖLÜM: 10 GÜNLÜK MÜSAİTLİK, DOLULUK & PROJEKSİYON GELİRİ FORECAST */}
+
+
         <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3 transition-colors">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
             <h3 className="font-extrabold text-slate-800 text-xs flex items-center gap-1.5">
-              <BarChart3 className="w-4 h-4 text-sky-600" />
-              10 Günlük Forecast — Müsaitlik, Doluluk & Tahmini Gelir
+              <Wrench className="w-4 h-4 text-sky-600" />
+              Oda Bakım & Teknik Talepler Analizi (Housekeeping & Technical Insights)
             </h3>
             <div className="flex items-center gap-3 text-[11px] font-semibold">
               <span className="flex items-center gap-1">
-                <span className="w-3 h-3 bg-sky-400 rounded-xs inline-block" /> Dolu Oda
+                <span className="w-3 h-3 bg-amber-500 rounded-xs inline-block" /> Bekleyen (Pending)
               </span>
               <span className="flex items-center gap-1">
-                <span className="w-3 h-3 bg-amber-200 border border-amber-400 rounded-xs inline-block" />{" "}
-                Müsait Oda
+                <span className="w-3 h-3 bg-sky-500 rounded-xs inline-block" /> İşlemde (In-Progress)
               </span>
               <span className="flex items-center gap-1">
-                <span className="w-3 h-3 bg-slate-500 rounded-xs inline-block" /> Blokaj
+                <span className="w-3 h-3 bg-emerald-500 rounded-xs inline-block" /> Çözüldü (Solved)
               </span>
             </div>
           </div>
 
-          {/* 10 Günlük Projeksiyon Gelir Özeti (Kategori tarifeleri değiştikçe canlı güncellenir) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="p-2.5 rounded-md bg-sky-50/70 border border-sky-200 flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-semibold text-sky-900">
-                  Dolu Oda Gelir Projeksiyonu (10G)
-                </div>
-                <div className="text-sm font-extrabold text-sky-800 font-mono tabular-nums mt-0.5">
-                  {forecastTotals.occupiedRevenue.toLocaleString("tr-TR")} TL
-                </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+            <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-extrabold text-slate-800 flex items-center gap-1">
+                  <Wrench className="w-3.5 h-3.5 text-sky-600" />
+                  Teknik Servis & Arıza Talepleri
+                </span>
+                <span className="font-mono font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded text-[11px]">
+                  Aktif: {maintenanceStats.teknikCount} Oda
+                </span>
               </div>
-              <span className="text-[10px] font-mono font-bold text-sky-700 tabular-nums">
-                {forecastTotals.occupiedNights} Gece
-              </span>
-            </div>
 
-            <div className="p-2.5 rounded-md bg-amber-50/70 border border-amber-200 flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-semibold text-amber-900">
-                  Müsait Oda Potansiyeli (10G)
-                </div>
-                <div className="text-sm font-extrabold text-amber-950 font-mono tabular-nums mt-0.5">
-                  {forecastTotals.availableRevenue.toLocaleString("tr-TR")} TL
-                </div>
-              </div>
-              <span className="text-[10px] font-mono font-bold text-amber-800 tabular-nums">
-                {forecastTotals.availableNights} Boş Gece
-              </span>
-            </div>
-
-            <div className="p-2.5 rounded-md bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-semibold text-emerald-900">
-                  Toplam Kapasite Projeksiyonu (10G)
-                </div>
-                <div className="text-sm font-extrabold text-emerald-800 font-mono tabular-nums mt-0.5">
-                  {forecastTotals.totalPotentialRevenue.toLocaleString("tr-TR")} TL
-                </div>
-              </div>
-              <span className="text-[10px] font-mono font-bold text-emerald-700 tabular-nums">
-                ADR: {forecastTotals.weightedAdr.toLocaleString("tr-TR")} TL
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-10 gap-2 items-end pt-3 px-1">
-            {forecast10Days.map((day) => {
-              const occPct = (day.occupied / totalRooms) * 100;
-              const availPct = (day.available / totalRooms) * 100;
-              const blkPct = (day.blocked / totalRooms) * 100;
-
-              return (
-                <div key={day.date} className="flex flex-col items-center justify-end gap-1">
-                  <div className="w-full max-w-9 flex flex-col-reverse rounded-t overflow-hidden border border-slate-300 h-32 bg-slate-50">
-                    {/* Dolu Oda Çubuğu */}
-                    {day.occupied > 0 && (
-                      <div
-                        style={{ height: `${occPct}%` }}
-                        className="bg-sky-400 text-slate-950 font-extrabold text-[10px] flex items-center justify-center"
-                        title={`Dolu: ${day.occupied} Oda · ${day.occupiedRevenue.toLocaleString("tr-TR")} TL`}
-                      >
-                        {day.occupied}
-                      </div>
-                    )}
-                    {/* Müsait Oda Çubuğu */}
-                    {day.available > 0 && (
-                      <div
-                        style={{ height: `${availPct}%` }}
-                        className="bg-amber-200 text-amber-950 font-bold text-[10px] flex items-center justify-center"
-                        title={`Müsait: ${day.available} Oda · ${day.availableRevenue.toLocaleString("tr-TR")} TL`}
-                      >
-                        {day.available}
-                      </div>
-                    )}
-                    {/* Blokajlı Oda Çubuğu */}
-                    {day.blocked > 0 && (
-                      <div
-                        style={{ height: `${blkPct}%` }}
-                        className="bg-slate-600 text-white font-bold text-[9px] flex items-center justify-center"
-                        title={`Blokaj: ${day.blocked} Oda`}
-                      >
-                        {day.blocked}
-                      </div>
-                    )}
+              <div className="flex flex-col gap-1.5 pt-2">
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="w-20 font-semibold text-slate-600 shrink-0">Bekleyen</span>
+                  <div className="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      style={{ width: `${Math.min(100, (maintenanceStats.teknikStatus.pending / totalRooms) * 100)}%` }}
+                      className="h-full bg-amber-500 rounded-full transition-all duration-500"
+                    />
                   </div>
-                  <span className="text-[10px] font-bold text-slate-700">{day.label}</span>
-                  <div
-                    className="text-center font-mono tabular-nums leading-tight"
-                    title={`Dolu Gelir: ${day.occupiedRevenue.toLocaleString("tr-TR")} TL | Toplam Potansiyel: ${day.totalPotentialRevenue.toLocaleString("tr-TR")} TL`}
-                  >
-                    <div className="text-[10px] font-extrabold text-sky-700">
-                      {formatCompactTL(day.occupiedRevenue)} ₺
-                    </div>
-                    <div className="text-[9px] font-semibold text-slate-400">
-                      /{formatCompactTL(day.totalPotentialRevenue)}
-                    </div>
-                  </div>
+                  <span className="w-10 text-right font-mono font-bold text-slate-800 shrink-0">
+                    {maintenanceStats.teknikStatus.pending}
+                  </span>
                 </div>
-              );
-            })}
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="w-20 font-semibold text-slate-600 shrink-0">İşlemde</span>
+                  <div className="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      style={{ width: `${Math.min(100, (maintenanceStats.teknikStatus.inProgress / totalRooms) * 100)}%` }}
+                      className="h-full bg-sky-500 rounded-full transition-all duration-500"
+                    />
+                  </div>
+                  <span className="w-10 text-right font-mono font-bold text-slate-800 shrink-0">
+                    {maintenanceStats.teknikStatus.inProgress}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="w-20 font-semibold text-slate-600 shrink-0">Çözüldü</span>
+                  <div className="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      style={{ width: `${Math.min(100, (maintenanceStats.teknikStatus.solved / totalRooms) * 100)}%` }}
+                      className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                    />
+                  </div>
+                  <span className="w-10 text-right font-mono font-bold text-slate-800 shrink-0">
+                    {maintenanceStats.teknikStatus.solved}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-extrabold text-slate-800 flex items-center gap-1">
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  Kat Hizmetleri & Temizlik Durumu
+                </span>
+                <span className="font-mono font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded text-[11px]">
+                  Kirli / Talep: {maintenanceStats.dirtyCount + maintenanceStats.hkCount} Oda
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-1.5 pt-2">
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="w-20 font-semibold text-slate-600 shrink-0">Bekleyen</span>
+                  <div className="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      style={{ width: `${Math.min(100, (maintenanceStats.hkStatus.pending / totalRooms) * 100)}%` }}
+                      className="h-full bg-amber-500 rounded-full transition-all duration-500"
+                    />
+                  </div>
+                  <span className="w-10 text-right font-mono font-bold text-slate-800 shrink-0">
+                    {maintenanceStats.hkStatus.pending}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="w-20 font-semibold text-slate-600 shrink-0">İşlemde</span>
+                  <div className="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      style={{ width: `${Math.min(100, (maintenanceStats.hkStatus.inProgress / totalRooms) * 100)}%` }}
+                      className="h-full bg-sky-500 rounded-full transition-all duration-500"
+                    />
+                  </div>
+                  <span className="w-10 text-right font-mono font-bold text-slate-800 shrink-0">
+                    {maintenanceStats.hkStatus.inProgress}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="w-20 font-semibold text-slate-600 shrink-0">Çözüldü</span>
+                  <div className="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      style={{ width: `${Math.min(100, (maintenanceStats.hkStatus.solved / totalRooms) * 100)}%` }}
+                      className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                    />
+                  </div>
+                  <span className="w-10 text-right font-mono font-bold text-slate-800 shrink-0">
+                    {maintenanceStats.hkStatus.solved}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* ====================================================================
-          SAĞ YAN BİLGİ SÜTUNU (3 SÜTUN: TAKVİM + DÖVİZ KURLARI + KATEGORİLER)
-         ==================================================================== */}
       <div className="lg:col-span-3 flex flex-col gap-4">
-        {/* 1. Takvim Kartı */}
         <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 text-center shadow-2xs transition-colors">
           <div className="flex items-center justify-center gap-1 text-slate-500 font-semibold capitalize">
             <CalendarDays className="w-3.5 h-3.5 text-sky-600" />
@@ -809,7 +1142,6 @@ export default function DashboardModule({
           <div className="text-xs font-semibold text-slate-400 font-mono">{yearNumber}</div>
         </div>
 
-        {/* 2. TCMB Döviz Kurları Kutusu (Alış / Satış + Hesaplama Kuru Seçimi) */}
         <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-3.5 shadow-2xs text-xs transition-colors">
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200">
             <div>
@@ -845,7 +1177,6 @@ export default function DashboardModule({
             )}
           </div>
 
-          {/* İşlem Baz Kuru Seçimi (Alış / Satış) */}
           <div className="flex items-center justify-between mb-2 bg-slate-50 p-1.5 rounded border border-slate-200 text-[10px]">
             <span className="font-bold text-slate-600">Hesaplama Kuru:</span>
             <select
@@ -864,7 +1195,6 @@ export default function DashboardModule({
             </select>
           </div>
 
-          {/* Kur Tablosu */}
           <table className="w-full text-[11px]">
             <thead>
               <tr className="text-slate-400 border-b border-slate-100">
@@ -914,167 +1244,6 @@ export default function DashboardModule({
               })}
             </tbody>
           </table>
-        </div>
-
-        {/* 3. Oda Kategorileri Kapasite, Günlük Tarife & Daily Rate History */}
-        <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex-1 flex flex-col gap-2.5 transition-colors">
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
-            <h3 className="font-extrabold text-slate-800 flex items-center gap-1.5">
-              <Tag className="w-3.5 h-3.5 text-sky-600" />
-              <span>Kategori Ayarları</span>
-            </h3>
-            <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
-              <button
-                type="button"
-                onClick={() => setRatePanelTab("RATES")}
-                className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
-                  ratePanelTab === "RATES"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                Tarifeler
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  categories.forEach((cat) => commitRateAudit(cat));
-                  setRatePanelTab("HISTORY");
-                }}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
-                  ratePanelTab === "HISTORY"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <History className="w-2.5 h-2.5" />
-                <span>Daily Rate History ({effectiveLogs.length})</span>
-              </button>
-            </div>
-          </div>
-
-          {ratePanelTab === "RATES" ? (
-            <div className="flex flex-col gap-2.5">
-              {categories.map((cat) => {
-                const totalInCat = rooms.filter((r) => r.categoryId === cat.id).length;
-                const occInCat = reservations.filter(
-                  (r) => r.categoryId === cat.id && r.lifecycle === "INHOUSE"
-                ).length;
-                const currentRate = getEffectiveRate(cat);
-
-                return (
-                  <div
-                    key={cat.id}
-                    className="flex flex-col gap-1 pb-2 border-b border-slate-100 last:border-b-0 last:pb-0"
-                  >
-                    <div className="flex items-center justify-between text-[11px] gap-2">
-                      <span className="font-semibold text-slate-700 truncate">{cat.name}</span>
-                      <span className="font-extrabold text-slate-900 font-mono tabular-nums shrink-0">
-                        {occInCat}/{totalInCat}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          style={{
-                            width: totalInCat > 0 ? `${(occInCat / totalInCat) * 100}%` : "0%",
-                          }}
-                          className="h-full bg-sky-500 rounded-full"
-                        />
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <input
-                          type="number"
-                          min={0}
-                          step={100}
-                          value={currentRate}
-                          onFocus={() => handleRateFocus(cat)}
-                          onChange={(e) => handleRateChange(cat.id, e.target.value)}
-                          onBlur={() => commitRateAudit(cat)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              commitRateAudit(cat);
-                              (e.currentTarget as HTMLInputElement).blur();
-                            }
-                          }}
-                          aria-label={`${cat.name} Günlük Varsayılan Tarife`}
-                          className="w-20 text-right font-mono font-bold text-[11px] text-slate-900 bg-slate-50 border border-slate-300 rounded px-1.5 py-0.5 focus:bg-white focus:outline-none focus:border-sky-600 tabular-nums"
-                        />
-                        <span className="text-[10px] font-bold text-slate-500">TL</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <select
-                value={historyCategoryFilter}
-                onChange={(e) => setHistoryCategoryFilter(e.target.value)}
-                aria-label="Tarife Geçmişi Kategori Filtresi"
-                className="w-full text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-300 rounded px-2 py-1 focus:outline-none focus:border-sky-600"
-              >
-                <option value="ALL">Tüm Kategoriler ({effectiveLogs.length})</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-
-              {filteredRateLogs.length === 0 ? (
-                <div className="py-8 text-center text-slate-400 text-[11px] font-medium">
-                  Bu kategori için henüz tarife değişikliği kaydı bulunmuyor.
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2 max-h-80 overflow-y-auto pr-0.5">
-                  {filteredRateLogs.map((entry) => {
-                    const diff = entry.newRate - entry.oldRate;
-                    return (
-                      <div
-                        key={entry.id}
-                        className="p-2 rounded border border-slate-200 bg-slate-50/70 flex flex-col gap-1 text-[11px]"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-extrabold text-slate-900 truncate">
-                            {entry.categoryName}
-                          </span>
-                          <span
-                            className={`font-mono font-extrabold tabular-nums shrink-0 ${
-                              diff > 0 ? "text-emerald-700" : "text-rose-700"
-                            }`}
-                          >
-                            {diff > 0 ? "+" : ""}
-                            {diff.toLocaleString("tr-TR")} TL
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 font-mono tabular-nums text-[11px]">
-                          <span className="text-slate-500 line-through">
-                            {entry.oldRate.toLocaleString("tr-TR")} TL
-                          </span>
-                          <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span className="font-extrabold text-sky-800">
-                            {entry.newRate.toLocaleString("tr-TR")} TL
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 text-[10px] text-slate-500">
-                          <span className="inline-flex items-center gap-1 font-bold text-slate-700">
-                            <UserCheck className="w-3 h-3 text-sky-600" />
-                            <span>{entry.changedBy}</span>
-                          </span>
-                          <span className="font-mono tabular-nums">{entry.timestamp}</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
     </div>

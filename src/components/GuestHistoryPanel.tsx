@@ -393,12 +393,6 @@ export default function GuestHistoryPanel({
                                 INHOUSE
                               </span>
                             )}
-                            {stay.lifecycle === "CONFIRMED" && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-700 font-bold text-[10px]">
-                                <Clock className="w-3 h-3" />
-                                BEKLENİYOR
-                              </span>
-                            )}
                             {stay.lifecycle === "CANCELLED" && (
                               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 border border-rose-300 text-rose-800 font-bold text-[10px]">
                                 <Ban className="w-3 h-3" />

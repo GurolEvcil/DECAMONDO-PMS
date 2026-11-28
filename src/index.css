@@ -10,6 +10,63 @@
   }
 }
 
+@keyframes pmsFadeSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pmsModalScale {
+  0% {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pmsProgressLine {
+  0% {
+    width: 0%;
+    opacity: 1;
+  }
+  85% {
+    width: 100%;
+    opacity: 1;
+  }
+  100% {
+    width: 100%;
+    opacity: 0;
+  }
+}
+
+.animate-pms-page {
+  animation: pmsFadeSlide 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-pms-modal {
+  animation: pmsModalScale 160ms ease-out forwards;
+}
+
+.animate-pms-progress {
+  animation: pmsProgressLine 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pms-page,
+  .animate-pms-modal,
+  .animate-pms-progress {
+    animation: none !important;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

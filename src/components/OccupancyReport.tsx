@@ -8,6 +8,15 @@ import {
   Calendar,
   BedDouble,
 } from "lucide-react";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
 import type { Reservation, HotelRoom, RoomCategory } from "../App";
 
 interface OccupancyReportProps {
@@ -25,7 +34,7 @@ type ReportSortField =
   | "revenue"
   | "adr";
 type SortDir = "asc" | "desc";
-type LifecycleScope = "ALL" | "REALIZED" | "CONFIRMED";
+type LifecycleScope = "ALL" | "REALIZED";
 
 const TR_MONTHS = [
   "Ocak",
@@ -120,9 +129,6 @@ export default function OccupancyReport({
       if (lifecycleScope === "REALIZED") {
         return r.lifecycle === "INHOUSE" || r.lifecycle === "CHECKED_OUT";
       }
-      if (lifecycleScope === "CONFIRMED") {
-        return r.lifecycle === "CONFIRMED";
-      }
       return r.lifecycle !== "CANCELLED";
     });
 
@@ -140,10 +146,9 @@ export default function OccupancyReport({
 
     scopedReservations.forEach((r) => {
       const stayNights = r.nights > 0 ? r.nights : calcNights(r.checkIn, r.checkOut);
-      const extraSum = (r.extraCharges || []).reduce(
-        (acc, item) => acc + (Number(item.amount) || 0),
-        0
-      );
+      const extraSum = (r.extraCharges || [])
+        .filter((item: { voided?: boolean; isPayment?: boolean; amount?: number }) => !item.voided && !item.isPayment && (Number(item.amount) || 0) > 0)
+        .reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
       const accommodationTotal = Math.max(0, (Number(r.totalAmount) || 0) - extraSum);
       const nightlyRate = stayNights > 0 ? accommodationTotal / stayNights : 0;
 
@@ -246,6 +251,39 @@ export default function OccupancyReport({
     );
   };
 
+  // Son 30 günün günlük doluluk oranları trendi
+  const last30DaysChartData = useMemo(() => {
+    const totalRoomsCount = rooms.length > 0 ? rooms.length : 1;
+    const data = [];
+    for (let i = 29; i >= 0; i--) {
+      const dayISO = addDays(systemToday, -i);
+      const occupiedRoomsSet = new Set<string>();
+      reservations.forEach((r) => {
+        if (r.lifecycle === "CANCELLED") return;
+        if (!r.roomNumber) return;
+        if (r.checkIn <= dayISO && r.checkOut > dayISO) {
+          occupiedRoomsSet.add(r.roomNumber);
+        }
+      });
+
+      const occupiedCount = occupiedRoomsSet.size;
+      const occupancyPct = Math.round((occupiedCount / totalRoomsCount) * 100);
+
+      const [y, m, d] = dayISO.split("-").map(Number);
+      const monthsShort = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+      const dateLabel = `${d} ${monthsShort[(m || 1) - 1]}`;
+
+      data.push({
+        dateISO: dayISO,
+        dateLabel,
+        occupancyPct,
+        occupiedCount,
+        totalRooms: totalRoomsCount,
+      });
+    }
+    return data;
+  }, [reservations, rooms, systemToday]);
+
   const handleExportCsv = () => {
     const headers = [
       "Donem",
@@ -290,7 +328,7 @@ export default function OccupancyReport({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `stayflow-occupancy-report-${selectedMonth}.csv`;
+    link.download = `decamondo-occupancy-report-${selectedMonth}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -339,7 +377,6 @@ export default function OccupancyReport({
           >
             <option value="ALL">Tüm Rezervasyonlar</option>
             <option value="REALIZED">Gerçekleşen (Inhouse + Checked-Out)</option>
-            <option value="CONFIRMED">Yalnızca Onaylı (Confirmed)</option>
           </select>
 
           {/* CSV İndir */}
@@ -398,6 +435,61 @@ export default function OccupancyReport({
             </div>
           </div>
           <BedDouble className="w-5 h-5 text-slate-300" />
+        </div>
+      </div>
+
+      {/* SON 30 GÜN GÜNLÜK DOLULUK TRENDİ BAR CHART (RECHARTS) */}
+      <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-sky-600" />
+            <h2 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
+              Son 30 Günlük Doluluk Oranı Trendi (%)
+            </h2>
+          </div>
+          <span className="text-[11px] font-medium text-slate-500">
+            Günlük Dolu Oda / Toplam Kapasite ({rooms.length || 20} Oda)
+          </span>
+        </div>
+
+        <div className="w-full h-64 bg-white rounded-lg border border-slate-200 p-3 shadow-2xs">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={last30DaysChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+              <XAxis
+                dataKey="dateLabel"
+                tick={{ fontSize: 10, fill: "#64748b" }}
+                stroke="#cbd5e1"
+                interval={4}
+              />
+              <YAxis
+                domain={[0, 100]}
+                tick={{ fontSize: 10, fill: "#64748b" }}
+                stroke="#cbd5e1"
+                tickFormatter={(val) => `%${val}`}
+              />
+              <Tooltip
+                content={({ active, payload }) => {
+                  if (active && payload && payload.length) {
+                    const data = payload[0].payload;
+                    return (
+                      <div className="bg-slate-900 text-white p-2.5 rounded shadow-lg text-xs space-y-1">
+                        <div className="font-extrabold text-sky-400">{data.dateLabel}</div>
+                        <div className="font-mono">Doluluk: <strong className="text-emerald-400">%{data.occupancyPct}</strong></div>
+                        <div className="font-mono text-slate-300">Dolu Oda: {data.occupiedCount} / {data.totalRooms}</div>
+                      </div>
+                    );
+                  }
+                  return null;
+                }}
+              />
+              <Bar
+                dataKey="occupancyPct"
+                fill="#0284c7"
+                radius={[4, 4, 0, 0]}
+              />
+            </BarChart>
+          </ResponsiveContainer>
         </div>
       </div>
 

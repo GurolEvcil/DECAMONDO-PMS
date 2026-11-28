@@ -18,7 +18,17 @@ import {
   FileCheck2,
   Loader2,
   Tag,
+  Undo2,
+  ShieldAlert,
+  ArrowUpRight,
+  CalendarPlus,
+  Ban,
 } from "lucide-react";
+import {
+  isComplementaryAccommodation,
+  isDayUseAccommodation,
+  type AccommodationType,
+} from "../types/pms";
 
 export interface EndOfDayCategorySummary {
   categoryId: string;
@@ -32,7 +42,7 @@ export interface EndOfDayGuestSummary {
   resCode: string;
   roomNumber: string | null;
   guestName: string;
-  lifecycle: "CONFIRMED" | "INHOUSE" | "CHECKED_OUT" | "CANCELLED";
+  lifecycle: "CONFIRMED" | "INHOUSE" | "CHECKED_OUT" | "CANCELLED" | "NO_SHOW" | "PAST";
   checkIn: string;
   checkOut: string;
   totalAmount: number;
@@ -87,8 +97,9 @@ export interface EndOfDayReservationInput {
   categoryId: string;
   paidAmount: number;
   totalAmount: number;
-  lifecycle: "CONFIRMED" | "INHOUSE" | "CHECKED_OUT" | "CANCELLED";
-  extraCharges?: { amount: number }[];
+  lifecycle: "CONFIRMED" | "INHOUSE" | "CHECKED_OUT" | "CANCELLED" | "NO_SHOW" | "PAST";
+  accommodationType?: AccommodationType;
+  extraCharges?: { amount: number; voided?: boolean; isPayment?: boolean }[];
 }
 
 export interface EndOfDayCategoryInput {
@@ -108,6 +119,15 @@ interface EndOfDayModuleProps {
   onSelectReport: (reportId: string | null) => void;
   onExecuteEndOfDay: () => Promise<void>;
   isClosingDay: boolean;
+  onRollbackEndOfDay?: () => Promise<void>;
+  isRollingBackEod?: boolean;
+  openRequestsCount?: number;
+  onQuickCheckIn?: (resId: string) => Promise<void> | void;
+  onMarkNoShow?: (resId: string) => Promise<void> | void;
+  onExtendStayOneNight?: (resId: string) => Promise<void> | void;
+  onNavigateToModule?: (
+    module: "ARRIVALS" | "DUE_OUTS" | "CHECKED_OUT" | "TALEPLER"
+  ) => void;
 }
 
 function formatTrDate(isoDate: string): string {
@@ -170,18 +190,25 @@ export function buildEndOfDaySnapshot(params: {
   let extraChargesRevenue = 0;
 
   inhouseList.forEach((r) => {
-    const extraSum = (r.extraCharges || []).reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
+    const extraSum = (r.extraCharges || [])
+      .filter((item) => !item.voided && !item.isPayment && Number(item.amount) > 0)
+      .reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
     const accommodationTotal = Math.max(0, (Number(r.totalAmount) || 0) - extraSum);
     const nightly =
       r.nights > 0
         ? Math.round(accommodationTotal / r.nights)
-        : catRateMap.get(r.categoryId) || 0;
+        : isDayUseAccommodation(r.accommodationType) ||
+            isComplementaryAccommodation(r.accommodationType)
+          ? Math.round(accommodationTotal)
+          : catRateMap.get(r.categoryId) || 0;
     roomRevenue += nightly;
     extraChargesRevenue += extraSum;
   });
 
   checkedOutToday.forEach((r) => {
-    const extraSum = (r.extraCharges || []).reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
+    const extraSum = (r.extraCharges || [])
+      .filter((item) => !item.voided && !item.isPayment && Number(item.amount) > 0)
+      .reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
     extraChargesRevenue += extraSum;
   });
 
@@ -220,7 +247,9 @@ export function buildEndOfDaySnapshot(params: {
     .slice(0, 100);
 
   const guestSnapshots: EndOfDayGuestSummary[] = activeOrTodayRows.map((r) => {
-    const extraSum = (r.extraCharges || []).reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
+    const extraSum = (r.extraCharges || [])
+      .filter((item) => !item.voided && !item.isPayment && Number(item.amount) > 0)
+      .reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
     return {
       resCode: r.resCode.slice(0, 32),
       roomNumber: r.roomNumber ? r.roomNumber.slice(0, 16) : null,
@@ -273,6 +302,13 @@ export default function EndOfDayModule({
   onSelectReport,
   onExecuteEndOfDay,
   isClosingDay,
+  onRollbackEndOfDay,
+  isRollingBackEod,
+  openRequestsCount = 0,
+  onQuickCheckIn,
+  onMarkNoShow,
+  onExtendStayOneNight,
+  onNavigateToModule,
 }: EndOfDayModuleProps) {
   const livePreview = useMemo(
     () =>
@@ -315,8 +351,94 @@ export default function EndOfDayModule({
   const cleanDeg = (displayedSummary.cleanRooms / totalPie2) * 360;
   const dirtyDeg = (displayedSummary.dirtyRooms / totalPie2) * 360;
 
+  const [showRollbackConfirm, setShowRollbackConfirm] = React.useState(false);
+  const [busyPreflightId, setBusyPreflightId] = React.useState<string | null>(null);
+
+  const pendingArrivalsList = useMemo(
+    () =>
+      reservations.filter(
+        (r) => r.lifecycle === "CONFIRMED" && r.checkIn <= systemToday
+      ),
+    [reservations, systemToday]
+  );
+
+  const pendingDeparturesList = useMemo(
+    () =>
+      reservations.filter(
+        (r) => r.lifecycle === "INHOUSE" && r.checkOut <= systemToday
+      ),
+    [reservations, systemToday]
+  );
+
+  const unpaidCheckedOutList = useMemo(
+    () =>
+      reservations.filter(
+        (r) =>
+          r.lifecycle === "CHECKED_OUT" &&
+          Math.round(r.totalAmount - r.paidAmount) > 0
+      ),
+    [reservations]
+  );
+
+  const preflightWarningsCount =
+    (pendingArrivalsList.length > 0 ? 1 : 0) +
+    (pendingDeparturesList.length > 0 ? 1 : 0) +
+    (unpaidCheckedOutList.length > 0 ? 1 : 0) +
+    (openRequestsCount > 0 ? 1 : 0);
+
+  const latestClosedReport = useMemo(() => {
+    if (eodReports.length === 0) return null;
+    return [...eodReports].sort((a, b) => b.businessDate.localeCompare(a.businessDate))[0] || null;
+  }, [eodReports]);
+
   return (
     <div className="max-w-7xl mx-auto w-full flex flex-col gap-4 text-xs">
+      {/* ====================================================================
+          0. GERİ AL (ROLLBACK) ONAY MODALI (iFrame uyumlu)
+         ==================================================================== */}
+      {showRollbackConfirm && latestClosedReport && onRollbackEndOfDay && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white border border-amber-300 rounded-lg shadow-xl max-w-md w-full p-5 flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-full bg-amber-100 text-amber-700 shrink-0">
+                <Undo2 className="w-5 h-5" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  End of Day İşlemini Geri Al (Rollback)
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  En son kapatılan <b className="text-slate-900">{formatTrDate(latestClosedReport.businessDate)}</b> gününe geri dönmek istediğinize emin misiniz?{" "}
+                  <b className="text-rose-700">{formatTrDate(systemToday)}</b> tarihine ait gün kapanış kaydı ve o güne işlenen konaklama hareketleri geri alınacaktır.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isRollingBackEod}
+                onClick={() => setShowRollbackConfirm(false)}
+                className="px-3.5 py-2 rounded-[var(--pms-radius)] border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                disabled={isRollingBackEod}
+                onClick={async () => {
+                  await onRollbackEndOfDay();
+                  setShowRollbackConfirm(false);
+                }}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-[var(--pms-radius)] bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-extrabold text-xs cursor-pointer"
+              >
+                {isRollingBackEod ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Undo2 className="w-3.5 h-3.5" />}
+                <span>{isRollingBackEod ? "GERİ ALINIYOR..." : "EVET, GERİ AL"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ====================================================================
           1. ÜST KONTROL BARI: AKTİF GÜN KAPAMA & END OF DAY BUTONU
          ==================================================================== */}
@@ -383,7 +505,7 @@ export default function EndOfDayModule({
             type="button"
             disabled={isClosingDay}
             onClick={() => void onExecuteEndOfDay()}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-[var(--pms-radius)] bg-[var(--pms-accent)] hover:opacity-95 disabled:opacity-60 text-white font-extrabold text-xs tracking-wide shadow-sm cursor-pointer transition"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-[var(--pms-radius)] bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-extrabold text-xs tracking-wide shadow-sm cursor-pointer transition"
           >
             {isClosingDay ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -392,8 +514,291 @@ export default function EndOfDayModule({
             )}
             <span>{isClosingDay ? "GÜN KAPATILIYOR..." : "END OF DAY"}</span>
           </button>
+
+          {onRollbackEndOfDay && eodReports.length > 0 && (
+            <button
+              type="button"
+              disabled={isRollingBackEod || isClosingDay}
+              onClick={() => setShowRollbackConfirm(true)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-[var(--pms-radius)] bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-extrabold text-xs tracking-wide shadow-sm cursor-pointer transition"
+            >
+              {isRollingBackEod ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Undo2 className="w-4 h-4" />
+              )}
+              <span>{isRollingBackEod ? "GERİ ALINIYOR..." : "GERİ AL (ROLLBACK)"}</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* ====================================================================
+          1B. GÜN SONU ÖN KONTROL LİSTESİ (PRE-FLIGHT CHECKLIST)
+         ==================================================================== */}
+      {!isViewingArchived && (
+        <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <div className="flex items-center gap-2 font-extrabold text-slate-900">
+              <ShieldAlert
+                className={`w-4 h-4 ${
+                  preflightWarningsCount > 0 ? "text-amber-600" : "text-emerald-600"
+                }`}
+              />
+              <span>Gün Sonu Ön Kontrol Listesi (Pre-Flight Checklist)</span>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                preflightWarningsCount > 0
+                  ? "bg-amber-50 border border-amber-300 text-amber-800"
+                  : "bg-emerald-50 border border-emerald-300 text-emerald-800"
+              }`}
+            >
+              {preflightWarningsCount > 0
+                ? `${preflightWarningsCount} Başlıkta Aksiyon Öneriliyor`
+                : "Tüm Ön Kontroller Temiz — Gün Sonuna Hazır"}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {/* Check 1: Bekleyen Girişler */}
+            <div
+              className={`rounded-md border p-3 flex flex-col justify-between gap-2 ${
+                pendingArrivalsList.length > 0
+                  ? "bg-amber-50/70 border-amber-300"
+                  : "bg-emerald-50/50 border-emerald-200"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-900">1. Bekleyen Girişler</span>
+                <span className="font-mono font-extrabold text-sm tabular-nums text-slate-900">
+                  {pendingArrivalsList.length}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600">
+                {pendingArrivalsList.length === 0
+                  ? "Bugün ve öncesi için bekleyen giriş kalmadı."
+                  : "Henüz Check-In yapılmamış veya No-Show bekleyen kayıtlar."}
+              </p>
+              {onNavigateToModule && pendingArrivalsList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToModule("ARRIVALS")}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-sky-900 cursor-pointer w-fit"
+                >
+                  <span>Arrivals&apos;a Git</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Check 2: Bekleyen Çıkışlar (Due Out) */}
+            <div
+              className={`rounded-md border p-3 flex flex-col justify-between gap-2 ${
+                pendingDeparturesList.length > 0
+                  ? "bg-rose-50/70 border-rose-300"
+                  : "bg-emerald-50/50 border-emerald-200"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-900">2. Bekleyen Çıkışlar</span>
+                <span className="font-mono font-extrabold text-sm tabular-nums text-slate-900">
+                  {pendingDeparturesList.length}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600">
+                {pendingDeparturesList.length === 0
+                  ? "Çıkış günü gelen tüm INHOUSE odalar kapandı."
+                  : "Çıkış tarihi gelmiş veya geçmiş aktif INHOUSE odalar."}
+              </p>
+              {onNavigateToModule && pendingDeparturesList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToModule("DUE_OUTS")}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-sky-900 cursor-pointer w-fit"
+                >
+                  <span>Due Outs&apos;a Git</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Check 3: Açık Bakiyeli Çıkışlar */}
+            <div
+              className={`rounded-md border p-3 flex flex-col justify-between gap-2 ${
+                unpaidCheckedOutList.length > 0
+                  ? "bg-amber-50/70 border-amber-300"
+                  : "bg-emerald-50/50 border-emerald-200"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-900">3. Açık Bakiyeli Çıkış</span>
+                <span className="font-mono font-extrabold text-sm tabular-nums text-slate-900">
+                  {unpaidCheckedOutList.length}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600">
+                {unpaidCheckedOutList.length === 0
+                  ? "Checked-Out odalarda açık bakiye bulunmuyor."
+                  : "Check-Out edilmiş ancak bakiyesi kapanmamış odalar var."}
+              </p>
+              {onNavigateToModule && unpaidCheckedOutList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToModule("CHECKED_OUT")}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-sky-900 cursor-pointer w-fit"
+                >
+                  <span>Checked Out&apos;a Git</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Check 4: Açık Oda Talepleri */}
+            <div
+              className={`rounded-md border p-3 flex flex-col justify-between gap-2 ${
+                openRequestsCount > 0
+                  ? "bg-amber-50/70 border-amber-300"
+                  : "bg-emerald-50/50 border-emerald-200"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-900">4. Açık Oda Talepleri</span>
+                <span className="font-mono font-extrabold text-sm tabular-nums text-slate-900">
+                  {openRequestsCount}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600">
+                {openRequestsCount === 0
+                  ? "Çözülmemiş aktif misafir/teknik/HK talebi yok."
+                  : "Kapanmamış teknik, HK veya resepsiyon talebi mevcut."}
+              </p>
+              {onNavigateToModule && openRequestsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToModule("TALEPLER")}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:text-sky-900 cursor-pointer w-fit"
+                >
+                  <span>Talepler&apos;e Git</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Inline 1-Click Quick Fix List for Pending Arrivals / Due Outs */}
+          {(pendingArrivalsList.length > 0 || pendingDeparturesList.length > 0) && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+              {pendingArrivalsList.length > 0 && (
+                <div className="border border-slate-200 rounded-md p-2.5 bg-slate-50/70 flex flex-col gap-1.5">
+                  <div className="text-[11px] font-extrabold text-slate-700 uppercase">
+                    Hızlı İşlem: Bekleyen Girişler
+                  </div>
+                  <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
+                    {pendingArrivalsList.map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded px-2.5 py-1.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 truncate">
+                            {r.firstName} {r.lastName}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-500">
+                            {r.resCode} · Oda {r.roomNumber || "Atanmadı"} ·{" "}
+                            {formatTrDate(r.checkIn)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {onQuickCheckIn && r.roomNumber && (
+                            <button
+                              type="button"
+                              disabled={busyPreflightId === r.id}
+                              onClick={async () => {
+                                setBusyPreflightId(r.id);
+                                try {
+                                  await onQuickCheckIn(r.id);
+                                } finally {
+                                  setBusyPreflightId(null);
+                                }
+                              }}
+                              className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[10px] font-bold cursor-pointer"
+                            >
+                              Check-In
+                            </button>
+                          )}
+                          {onMarkNoShow && (
+                            <button
+                              type="button"
+                              disabled={busyPreflightId === r.id}
+                              onClick={async () => {
+                                setBusyPreflightId(r.id);
+                                try {
+                                  await onMarkNoShow(r.id);
+                                } finally {
+                                  setBusyPreflightId(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-[10px] font-bold cursor-pointer"
+                            >
+                              <Ban className="w-3 h-3" />
+                              No-Show
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {pendingDeparturesList.length > 0 && (
+                <div className="border border-slate-200 rounded-md p-2.5 bg-slate-50/70 flex flex-col gap-1.5">
+                  <div className="text-[11px] font-extrabold text-slate-700 uppercase">
+                    Hızlı İşlem: Çıkış Günü Gelen Odalar (Due Out)
+                  </div>
+                  <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
+                    {pendingDeparturesList.map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded px-2.5 py-1.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 truncate">
+                            Oda {r.roomNumber || "—"} · {r.firstName} {r.lastName}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-500">
+                            Çıkış: {formatTrDate(r.checkOut)} · Bakiye:{" "}
+                            {Math.max(0, r.totalAmount - r.paidAmount).toLocaleString("tr-TR")} TL
+                          </div>
+                        </div>
+                        {onExtendStayOneNight && (
+                          <button
+                            type="button"
+                            disabled={busyPreflightId === r.id}
+                            onClick={async () => {
+                              setBusyPreflightId(r.id);
+                              try {
+                                await onExtendStayOneNight(r.id);
+                              } finally {
+                                setBusyPreflightId(null);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-[10px] font-bold cursor-pointer shrink-0"
+                          >
+                            <CalendarPlus className="w-3 h-3" />
+                            +1 Gece Uzat
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ====================================================================
           2. GERİYE DÖNÜK KAPATILAN GÜNLER ARŞİVİ
