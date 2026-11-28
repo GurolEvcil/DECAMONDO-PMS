@@ -117,7 +117,7 @@ import LostAndFoundModule from "./components/LostAndFoundModule";
 import MinibarPosModule from "./components/MinibarPosModule";
 import PreventiveMaintenanceModule from "./components/PreventiveMaintenanceModule";
 import RatePlansModule from "./components/RatePlansModule";
-import SettingsPermissionsPanel from "./components/SettingsPermissionsPanel";
+import SettingsPermissionsPanel, { type StaffRoleAssignment } from "./components/SettingsPermissionsPanel";
 import ChannelManagerModule from "./components/ChannelManagerModule";
 import RoomGuestsModal from "./components/RoomGuestsModal";
 import type { ChannelConnectionConfig, OtaWebhookEventLog, OtaProvider } from "./types/pms";
@@ -3687,7 +3687,7 @@ function DecamondoBosphorusPmsInner() {
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [whatsappGroupPhone, setWhatsappGroupPhone] = useState<string>("905352107659");
   const [whatsappTechPhone, setWhatsappTechPhone] = useState<string>("905352107659");
-  const [autoWhatsappShare, setAutoWhatsappShare] = useState<boolean>(true);
+  const [autoWhatsappShare, setAutoWhatsappShare] = useState<boolean>(true); const [staffOwnerEmail, setStaffOwnerEmail] = useState<string>(""); const [staffAssignments, setStaffAssignments] = useState<StaffRoleAssignment[]>([]); const [rolesLoaded, setRolesLoaded] = useState<boolean>(false); const [waSettings, setWaSettings] = useState({ teknikGroupId: "", hkGroupId: "", resepsiyonGroupId: "", bridgeEnabled: true }); const [waQueueStats, setWaQueueStats] = useState({ pending: 0, sent: 0, failed: 0 }); const [isSavingWaSettings, setIsSavingWaSettings] = useState<boolean>(false);
 
   const [whatsappGroupFeed, setWhatsappGroupFeed] = useState<
     Array<{
@@ -3751,7 +3751,7 @@ function DecamondoBosphorusPmsInner() {
     };
     setWhatsappGroupFeed((prev) => [feedItem, ...prev]);
 
-    if (autoWhatsappShare) {
+    if (autoWhatsappShare && !waSettings.bridgeEnabled) {
       const phone = phoneOverride || whatsappGroupPhone || "905352107659";
       window.open(
         `https://wa.me/${phone}?text=${encodeURIComponent(fullText)}`,
@@ -3860,7 +3860,7 @@ function DecamondoBosphorusPmsInner() {
         setRatePlans([]);
         setShiftReconciliations([]);
         setAuditLogs([]);
-        setRolePermissions(DEFAULT_ROLE_PERMISSIONS);
+        setRolePermissions(DEFAULT_ROLE_PERMISSIONS); setStaffOwnerEmail(""); setStaffAssignments([]); setRolesLoaded(false);
         setEodReports([]);
         setSelectedEodReportId(null);
         updateBusinessDate("2026-11-15");
@@ -5024,7 +5024,7 @@ function DecamondoBosphorusPmsInner() {
       (err) => handleFirestoreError(err, OperationType.LIST, "audit_logs")
     );
 
-    const unsubPermissions = onSnapshot(
+    const unsubRoles = onSnapshot(doc(db, "settings", "roles"), (snap) => { const userEmail = (currentUser.email || "").trim().toLowerCase(); if (snap.exists()) { const data = snap.data() as { ownerEmail?: string; members?: StaffRoleAssignment[] }; const owner = (data.ownerEmail || userEmail).trim().toLowerCase(); const rawMembers = Array.isArray(data.members) ? data.members : []; const normRole = (r: string): UserRole => (r === "ADMIN" ? "MANAGER" : (r as UserRole)); const hasOwner = rawMembers.some((m) => m.email?.trim().toLowerCase() === owner); const normalizedMembers: StaffRoleAssignment[] = hasOwner ? rawMembers.map((m) => m.email.trim().toLowerCase() === owner ? { ...m, email: owner, role: "MANAGER" as UserRole } : { ...m, email: m.email.trim().toLowerCase(), role: normRole(String(m.role)) }) : [{ email: owner, name: currentUser.displayName || "Sistem Yoneticisi (Admin)", role: "MANAGER" as UserRole, addedAt: systemToday }, ...rawMembers.map((m) => ({ ...m, email: m.email.trim().toLowerCase(), role: normRole(String(m.role)) }))]; setStaffOwnerEmail(owner); setStaffAssignments(normalizedMembers); setRolesLoaded(true); } else { const initialMembers: StaffRoleAssignment[] = userEmail ? [{ email: userEmail, name: currentUser.displayName || "Sistem Yoneticisi (Admin)", role: "MANAGER" as UserRole, addedAt: systemToday }] : []; setStaffOwnerEmail(userEmail); setStaffAssignments(initialMembers); setRolesLoaded(true); if (userEmail) { void setDoc(doc(db, "settings", "roles"), { ownerEmail: userEmail, members: initialMembers, updatedAt: serverTimestamp() }, { merge: true }); } } }, () => { setRolesLoaded(true); }); const unsubWhatsappSettings = onSnapshot(doc(db, "settings", "whatsapp"), (snap) => { if (!snap.exists()) return; const data = snap.data() as Record<string, unknown>; setWaSettings({ teknikGroupId: typeof data.teknikGroupId === "string" ? data.teknikGroupId : "", hkGroupId: typeof data.hkGroupId === "string" ? data.hkGroupId : "", resepsiyonGroupId: typeof data.resepsiyonGroupId === "string" ? data.resepsiyonGroupId : "", bridgeEnabled: data.bridgeEnabled !== false }); }); const unsubWhatsappQueue = onSnapshot(collection(db, "whatsapp_queue"), (snapshot) => { let pending = 0; let sent = 0; let failed = 0; snapshot.docs.forEach((d) => { const st = String(d.data()?.status || "pending"); if (st === "sent") sent += 1; else if (st === "failed" || st === "error") failed += 1; else pending += 1; }); setWaQueueStats({ pending, sent, failed }); }); const unsubPermissions = onSnapshot(
       doc(db, "pms_settings", "permissions"),
       (snap) => {
         if (!snap.exists()) return;
@@ -5069,7 +5069,7 @@ function DecamondoBosphorusPmsInner() {
       unsubRatePlans();
       unsubShiftRec();
       unsubAuditLogs();
-      unsubPermissions();
+      unsubPermissions(); unsubRoles(); unsubWhatsappSettings(); unsubWhatsappQueue();
     };
   }, [authReady, currentUser, realToday, seedYesterday, seedTomorrow, seedNext3Days]);
 
@@ -10566,6 +10566,10 @@ function DecamondoBosphorusPmsInner() {
       type === "teknik"
         ? whatsappTechPhone || whatsappGroupPhone
         : whatsappGroupPhone;
+    const queueGroupId = type === "teknik" ? waSettings.teknikGroupId : type === "hk" ? waSettings.hkGroupId : waSettings.resepsiyonGroupId;
+    const queueGuest = reservations.find((r) => r.lifecycle === "INHOUSE" && r.roomNumber === roomNumber);
+    const queueMessage = "*[" + noteTitle + "]*\nOda: " + roomNumber + (queueGuest ? " (" + queueGuest.firstName + " " + queueGuest.lastName + " - " + queueGuest.resCode + ")" : "") + "\nNot: " + trimmedVal;
+    void setDoc(doc(collection(db, "whatsapp_queue")), { roomNumber, department: type, groupId: (queueGroupId || "").trim(), note: trimmedVal.slice(0, 500), message: queueMessage, guestName: queueGuest ? queueGuest.firstName + " " + queueGuest.lastName : "", resCode: queueGuest?.resCode || "", status: "pending", createdBy: currentUser.email || "", createdAt: serverTimestamp() }).catch((err) => console.warn("whatsapp_queue hatasi:", err));
 
     if (isInRackDraft) {
       const draftGuest = rackOperationDraft.guest;
@@ -11629,6 +11633,19 @@ function DecamondoBosphorusPmsInner() {
     );
   }
 
+  const currentUserEmailNorm = (currentUser.email || "").trim().toLowerCase();
+  const matchedStaffMember = staffAssignments.find((m) => m.email.trim().toLowerCase() === currentUserEmailNorm);
+  const isPrimaryAdmin = Boolean(currentUserEmailNorm) && (currentUserEmailNorm === staffOwnerEmail.toLowerCase() || matchedStaffMember?.role === "MANAGER");
+  const isAuthorizedStaff = !rolesLoaded || !staffOwnerEmail || isPrimaryAdmin || Boolean(matchedStaffMember);
+  const enforcedStaffRole: UserRole | null = isPrimaryAdmin ? null : (matchedStaffMember?.role || null);
+  useEffect(() => {
+    if (!currentUser || !rolesLoaded || !isAuthorizedStaff) return;
+    if (enforcedStaffRole && currentUserRole !== enforcedStaffRole) setCurrentUserRole(enforcedStaffRole);
+    if (enforcedStaffRole === "HOUSEKEEPING" && activeModule !== "HOUSEKEEPING" && activeModule !== "TALEPLER") setActiveModule("HOUSEKEEPING");
+  }, [currentUser, rolesLoaded, isAuthorizedStaff, enforcedStaffRole, currentUserRole, activeModule]);
+  if (rolesLoaded && !isAuthorizedStaff) {
+    return (<div className="min-h-screen bg-slate-100 flex items-center justify-center p-6"><div className="bg-white border border-rose-300 rounded-xl shadow-xl max-w-md w-full overflow-hidden"><div className="bg-rose-700 text-white px-5 py-4 flex items-center gap-3"><Lock className="w-5 h-5 text-rose-200 shrink-0" /><div><h1 className="font-extrabold text-sm uppercase">Yetkisiz Kullanici</h1><p className="text-[11px] text-rose-100">DeCAMONDO BOSPHORUS PMS Erisim Kontrolu</p></div></div><div className="p-5 flex flex-col gap-4 text-xs text-slate-700"><p className="font-semibold leading-relaxed">Oturum actiginiz <strong className="font-mono text-slate-900">{currentUser.email}</strong> hesabi henuz sistemde yetkilendirilmemis. Yoneticinizden e-posta adresinizi <strong>Ayarlar &gt; Personel &amp; Yetki Yonetimi</strong> bolumunden tanimlamasini isteyin.</p><button type="button" onClick={() => signOut(auth)} className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-slate-900 text-white font-extrabold text-xs cursor-pointer"><LogOut className="w-4 h-4" /><span>Cikis Yap / Farkli Google Hesabi Sec</span></button></div></div></div>);
+  }
   return (
     <div className="min-h-screen bg-[var(--pms-surface-bg)] text-slate-900 flex flex-col transition-colors relative overflow-x-hidden">
       {/* Modül Geçiş İlerleme Çizgisi */}
@@ -11658,18 +11675,7 @@ function DecamondoBosphorusPmsInner() {
               </div>
               <div className="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-md px-2 py-1">
                 <UserCog className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <select
-                  value={currentUserRole}
-                  onChange={(e) => setCurrentUserRole(e.target.value as UserRole)}
-                  aria-label="Aktif Kullanıcı Yetkisi"
-                  className="bg-slate-800 text-xs font-bold text-slate-100 focus:outline-none cursor-pointer"
-                >
-                  <option value="MANAGER">{USER_ROLES.MANAGER.label}</option>
-                  <option value="RECEPTION">{USER_ROLES.RECEPTION.label}</option>
-                  <option value="NIGHT_AUDITOR">{USER_ROLES.NIGHT_AUDITOR.label}</option>
-                  <option value="HOUSEKEEPING">{USER_ROLES.HOUSEKEEPING.label}</option>
-                  <option value="TECHNICIAN">{USER_ROLES.TECHNICIAN.label}</option>
-                </select>
+                {isPrimaryAdmin ? (<select value={currentUserRole} onChange={(e) => setCurrentUserRole(e.target.value as UserRole)} className="bg-slate-800 text-xs font-bold text-slate-100 focus:outline-none cursor-pointer"><option value="MANAGER">ADMIN (Otel Muduru - Tam Yetki)</option><option value="RECEPTION">{USER_ROLES.RECEPTION.label}</option><option value="NIGHT_AUDITOR">{USER_ROLES.NIGHT_AUDITOR.label}</option><option value="HOUSEKEEPING">{USER_ROLES.HOUSEKEEPING.label}</option><option value="TECHNICIAN">{USER_ROLES.TECHNICIAN.label}</option></select>) : (<span className="text-xs font-extrabold text-amber-300">{USER_ROLES[currentUserRole]?.label || currentUserRole}</span>)}
               </div>
             </div>
           </div>
@@ -11686,7 +11692,7 @@ function DecamondoBosphorusPmsInner() {
                 { key: "col6", title: "Koyu Bej", bg: "bg-[#4a4036]" },
               ] as const
             ).map((colMeta, cIdx, arr) => {
-              const colItems = headerCols[colMeta.key];
+              const colItems = headerCols[colMeta.key].filter((id) => { if (currentUserRole === "HOUSEKEEPING") return ["HOUSEKEEPING", "TALEPLER", "THEME", "LOGOUT"].includes(id); if (!isPrimaryAdmin && id === "SETTINGS") return false; if (!activeRolePerms.canRunEndOfDay && id === "END_OF_DAY") return false; return true; });
               return (
                 <div
                   key={colMeta.key}
@@ -14528,94 +14534,7 @@ function DecamondoBosphorusPmsInner() {
             </div>
 
             {/* WHATSAPP ENTEGRASYONU */}
-            <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 p-5 shadow-xs flex flex-col gap-5">
-                <div className="flex items-center gap-3 border-b border-slate-200 pb-3">
-                  <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-700 border border-emerald-300">
-                    <MessageSquare className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-xs font-extrabold text-slate-900 uppercase tracking-wide">
-                      WhatsApp Grubu & Otomatik Bildirim Entegrasyonu
-                    </h2>
-                    <p className="text-[11px] text-slate-500">
-                      Sistemde Housekeeping (HK Notu) veya Teknik Not girip kaydettiğinizde, seçtiğiniz WhatsApp grubuna oda numarası ve not ile birlikte otomatik mesaj iletilir.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-bold text-slate-700">
-                      Housekeeping (HK) WhatsApp Grubu / Telefonu
-                    </label>
-                    <input
-                      type="text"
-                      value={whatsappGroupPhone}
-                      onChange={(e) => setWhatsappGroupPhone(e.target.value)}
-                      placeholder="Örn: 905551234567"
-                      className="px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:border-emerald-600"
-                    />
-                    <span className="text-[10px] text-slate-500">
-                      Ülke kodu ile birlikte başında '+' olmadan yazınız (örn. 905551234567).
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-bold text-slate-700">
-                      Teknik Servis WhatsApp Grubu / Telefonu
-                    </label>
-                    <input
-                      type="text"
-                      value={whatsappTechPhone}
-                      onChange={(e) => setWhatsappTechPhone(e.target.value)}
-                      placeholder="Örn: 905559876543"
-                      className="px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:border-emerald-600"
-                    />
-                    <span className="text-[10px] text-slate-500">
-                      Teknik notlar bu numaraya / gruba yönlendirilir.
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 p-3 rounded-md bg-emerald-50 border border-emerald-200">
-                  <input
-                    type="checkbox"
-                    id="autoWhatsappShare"
-                    checked={autoWhatsappShare}
-                    onChange={(e) => setAutoWhatsappShare(e.target.checked)}
-                    className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <label htmlFor="autoWhatsappShare" className="text-xs font-bold text-emerald-900 cursor-pointer">
-                    Not Kaydedildiğinde WhatsApp Grubuna Otomatik Mesaj Gönder (Deep-link & Web API Entegrasyonu)
-                  </label>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-                  <span className="text-xs text-slate-500">
-                    💡 İpucu: Bu özellik sayesinde Housekeeping personeli WhatsApp grubunda anlık olarak oda notlarını takip edebilir.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const testMsg = `🏨 *StayFlow PMS - Test Bildirimi*\n📌 *Housekeeping Grubu Bağlantı Testi*\nOda: 4301\nNot: Bu bir test mesajıdır. Sistem başarıyla entegre edilmiştir!`;
-                      window.open(`https://wa.me/${whatsappGroupPhone}?text=${encodeURIComponent(testMsg)}`, "_blank");
-                      setBannerMsg({ type: "info", text: "WhatsApp test mesajı gönderildi." });
-                    }}
-                    className="px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs cursor-pointer transition flex items-center gap-1.5"
-                  >
-                    <MessageSquare className="w-4 h-4" />
-                    <span>WhatsApp Test Mesajı Gönder</span>
-                  </button>
-                </div>
-              </div>
-
-            <SettingsPermissionsPanel
-              permissions={rolePermissions}
-              currentUserRole={currentUserRole}
-              canManage={activeRolePerms.canManageRatesAndSettings}
-              auditLogs={auditLogs}
-              onSavePermissions={handleSaveRolePermissions}
-            />
+            <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 p-5 shadow-xs flex flex-col gap-5"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3"><div className="flex items-center gap-3"><div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-700 border border-emerald-300"><MessageSquare className="w-5 h-5" /></div><div><h2 className="text-xs font-extrabold text-slate-900 uppercase tracking-wide">WhatsApp Grup ID Ayarlari &amp; Otomatik Kuyruk (settings/whatsapp)</h2><p className="text-[11px] text-slate-500">Talep / Not kaydedildiginde mesajlar Firestore <strong>whatsapp_queue</strong> koleksiyonuna yazilir.</p></div></div><div className="flex items-center gap-2 font-mono text-[11px]"><span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-bold">Bekleyen: {waQueueStats.pending}</span><span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">Gonderilen: {waQueueStats.sent}</span></div></div><div className="grid grid-cols-1 md:grid-cols-3 gap-4"><div className="flex flex-col gap-1.5"><label className="text-xs font-bold text-slate-700">Teknik Servis WhatsApp Grup ID</label><input type="text" value={waSettings.teknikGroupId} onChange={(e) => setWaSettings((prev) => ({ ...prev, teknikGroupId: e.target.value }))} placeholder="120363000000000001@g.us" className="px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md" /></div><div className="flex flex-col gap-1.5"><label className="text-xs font-bold text-slate-700">Housekeeping (HK) WhatsApp Grup ID</label><input type="text" value={waSettings.hkGroupId} onChange={(e) => setWaSettings((prev) => ({ ...prev, hkGroupId: e.target.value }))} placeholder="120363000000000002@g.us" className="px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md" /></div><div className="flex flex-col gap-1.5"><label className="text-xs font-bold text-slate-700">Resepsiyon WhatsApp Grup ID</label><input type="text" value={waSettings.resepsiyonGroupId} onChange={(e) => setWaSettings((prev) => ({ ...prev, resepsiyonGroupId: e.target.value }))} placeholder="120363000000000003@g.us" className="px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md" /></div></div><div className="flex items-center gap-3 p-3 rounded-md bg-emerald-50 border border-emerald-200"><input type="checkbox" id="bridgeEnabled" checked={waSettings.bridgeEnabled} onChange={(e) => setWaSettings((prev) => ({ ...prev, bridgeEnabled: e.target.checked }))} className="w-4 h-4 text-emerald-600 rounded cursor-pointer" /><label htmlFor="bridgeEnabled" className="text-xs font-bold text-emerald-900 cursor-pointer">Node.js WhatsApp Koprusu Aktif (Dogrudan whatsapp_queue uzerinden gruba mesaj at)</label></div><div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200"><button type="button" onClick={async () => { await setDoc(doc(collection(db, "whatsapp_queue")), { roomNumber: "4301", department: "hk", groupId: (waSettings.hkGroupId || "").trim(), note: "StayFlow PMS Test Mesaji", message: "*[StayFlow PMS Test]*\nOda: 4301\nWhatsApp kopru baglanti testi.", status: "pending", createdBy: currentUser.email || "", createdAt: serverTimestamp() }); setBannerMsg({ type: "info", text: "Test mesaji whatsapp_queue kuyruguna eklendi." }); }} className="px-3.5 py-2 rounded-md border border-emerald-300 bg-emerald-50 text-emerald-900 font-bold text-xs cursor-pointer">Test Mesajini Kuyruga Ekle</button><button type="button" disabled={isSavingWaSettings} onClick={async () => { setIsSavingWaSettings(true); try { await setDoc(doc(db, "settings", "whatsapp"), { teknikGroupId: waSettings.teknikGroupId.trim(), hkGroupId: waSettings.hkGroupId.trim(), resepsiyonGroupId: waSettings.resepsiyonGroupId.trim(), bridgeEnabled: waSettings.bridgeEnabled, updatedAt: serverTimestamp() }, { merge: true }); setBannerMsg({ type: "info", text: "WhatsApp Grup ID ayarlari kaydedildi." }); } finally { setIsSavingWaSettings(false); } }} className="px-4 py-2 rounded-md bg-emerald-600 text-white font-extrabold text-xs cursor-pointer flex items-center gap-1.5"><Save className="w-4 h-4" /><span>WhatsApp Grup ID Ayarlarini Kaydet</span></button></div></div><SettingsPermissionsPanel permissions={rolePermissions} currentUserRole={currentUserRole} canManage={isPrimaryAdmin} auditLogs={auditLogs} onSavePermissions={handleSaveRolePermissions} staffAssignments={staffAssignments} ownerEmail={staffOwnerEmail} onSaveStaffAssignments={async (nextList) => { await setDoc(doc(db, "settings", "roles"), { ownerEmail: staffOwnerEmail, members: nextList, updatedAt: serverTimestamp() }, { merge: true }); setBannerMsg({ type: "info", text: "Personel Google e-posta yetki listesi guncellendi." }); }} />
           </div>
         )}
 
@@ -15587,7 +15506,7 @@ function DecamondoBosphorusPmsInner() {
               </div>
 
               {/* Sütun 2+: ÜST FOLYO (Ana + Bölünen Kişi Sütunları) */}
-              {upperColumns.map((col) => {
+              {currentUserRole !== "HOUSEKEEPING" && upperColumns.map((col) => {
                 const roomLockedRates = activeRackGuest
                   ? getEffectiveCheckInRatesForRes(activeRackGuest)
                   : null;
@@ -16393,7 +16312,7 @@ function DecamondoBosphorusPmsInner() {
               })}
 
               {/* Sütun 3+: ALT FOLYO (Ana + Bölünen Kişi Sütunları) */}
-              {lowerColumns.map((col) => {
+              {currentUserRole !== "HOUSEKEEPING" && lowerColumns.map((col) => {
                 const roomLockedRates = activeRackGuest
                   ? getEffectiveCheckInRatesForRes(activeRackGuest)
                   : null;
