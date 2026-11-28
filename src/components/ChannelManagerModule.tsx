@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import {
   Globe,
   RefreshCw,
@@ -7,14 +7,9 @@ import {
   Key,
   Shield,
   Webhook,
-  Send,
-  Plus,
-  Server,
-  Activity,
-  Layers,
-  FileText,
-} from "lucide-react";
-import type { HotelRoom, RoomCategory, Reservation } from "../App";
+  Send,  Server,
+  Activity,} from "lucide-react";
+import type { HotelRoom, RoomCategory } from "../App";
 import type { ChannelConnectionConfig, OtaProvider, OtaWebhookEventLog } from "../types/pms";
 
 interface ChannelManagerModuleProps {
@@ -49,9 +44,7 @@ export default function ChannelManagerModule({
   channels,
   logs,
   categories,
-  systemToday,
-  formatTrDate,
-  onSaveChannelConfig,
+  systemToday,  onSaveChannelConfig,
   onSimulateWebhook,
   onSyncChannel,
 }: ChannelManagerModuleProps) {

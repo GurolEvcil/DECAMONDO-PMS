@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   BarChart3,
   Download,
@@ -269,7 +269,7 @@ export default function OccupancyReport({
       const occupiedCount = occupiedRoomsSet.size;
       const occupancyPct = Math.round((occupiedCount / totalRoomsCount) * 100);
 
-      const [y, m, d] = dayISO.split("-").map(Number);
+      const [, m, d] = dayISO.split("-").map(Number);
       const monthsShort = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
       const dateLabel = `${d} ${monthsShort[(m || 1) - 1]}`;
 

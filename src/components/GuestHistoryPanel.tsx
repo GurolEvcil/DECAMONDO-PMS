@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect } from "react";
 import {
   Search,
   X,
@@ -6,9 +6,7 @@ import {
   Calendar,
   BedDouble,
   StickyNote,
-  CheckCircle2,
-  Clock,
-  Eye,
+  CheckCircle2,  Eye,
   Wallet,
   Ban,
 } from "lucide-react";

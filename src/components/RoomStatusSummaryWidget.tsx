@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { BedDouble, LogOut, CheckCircle2, Wrench, Layers } from "lucide-react";
 import type {
   DashboardCategory,
