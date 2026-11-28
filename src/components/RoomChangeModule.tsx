@@ -459,7 +459,7 @@ export const OdaVeTakvim: React.FC<OdaVeTakvimProps> = ({
   const [dragOverDayIso, setDragOverDayIso] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<{ type: 'error' | 'ok' | 'warn'; text: string } | null>(null);
 
-  // StayFlow PMS Rezervasyon Kartı (Çift Tıklama ile Açılır)
+  // DeCamondo Bosphorus Hotel PMS Rezervasyon Kartı (Çift Tıklama ile Açılır)
   const [cardResId, setCardResId] = useState<string | null>(null);
   const [editNote, setEditNote] = useState<string>('');
   const [editGuestName, setEditGuestName] = useState<string>('');
@@ -1477,7 +1477,7 @@ export const OdaVeTakvim: React.FC<OdaVeTakvimProps> = ({
         </div>
       )}
 
-      {/* StayFlow PMS REZERVASYON KARTI Modalı (Çift Tıklama ile Açılır) */}
+      {/* DeCamondo Bosphorus Hotel PMS REZERVASYON KARTI Modalı (Çift Tıklama ile Açılır) */}
       {activeCardReservation && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[1px]"
@@ -1492,9 +1492,7 @@ export const OdaVeTakvim: React.FC<OdaVeTakvimProps> = ({
             <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-5 py-3.5 text-white">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
-                    StayFlow PMS
-                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-indigo-300"><span>DeCamondo Bosphorus Hotel PMS</span><img src="/decamondo-logo.png" alt="DeCamondo Logo" className="h-5 w-auto object-contain bg-white rounded px-1 py-0.5" /></span>
                   <span className="text-slate-500">•</span>
                   <span className="text-sm font-bold tracking-tight">REZERVASYON KARTI</span>
                 </div>

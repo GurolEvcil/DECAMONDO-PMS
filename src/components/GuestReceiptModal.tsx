@@ -737,7 +737,7 @@ export default function GuestReceiptModal({
 
         <div class="top-header">
           <div>
-            <h1 class="hotel-name">DECAMONDO BOSPHORUS HOTEL PMS</h1>
+            <h1 class="hotel-name" style="display:inline-flex;align-items:center;gap:10px;"><span>DeCamondo Bosphorus Hotel PMS</span><img src="${window.location.origin}/decamondo-logo.png" alt="DeCamondo Logo" style="height:34px;width:auto;object-fit:contain;" /></h1>
             <div class="room-giant">${escapeHtml(roomHeadline)}</div>
             <div class="room-sub">${escapeHtml(categoryName)}</div>
           </div>
@@ -1512,9 +1512,7 @@ export default function GuestReceiptModal({
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2 text-slate-900">
                 <Building2 className="w-5 h-5 text-sky-700" />
-                <h1 className="text-base font-black tracking-wider uppercase">
-                  DECAMONDO BOSPHORUS HOTEL PMS
-                </h1>
+                <h1 className="text-base font-black tracking-wider flex items-center gap-2"><span>DeCamondo Bosphorus Hotel PMS</span><img src="/decamondo-logo.png" alt="DeCamondo Logo" className="h-7 w-auto object-contain" /></h1>
               </div>
               <div className="text-3xl sm:text-4xl font-black font-mono text-sky-700 tracking-tight leading-none mt-1">
                 {roomHeadline}

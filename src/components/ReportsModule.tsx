@@ -939,7 +939,7 @@ export default function ReportsModule({
         inhouseFilter: inhouseHkFilter,
       });
       downloadCsvFile(
-        `stayflow-${payload.fileSlug}-${selectedDate}.csv`,
+        `decamondo-pms-${payload.fileSlug}-${selectedDate}.csv`,
         payload.headers,
         payload.rows
       );
@@ -1012,7 +1012,7 @@ export default function ReportsModule({
       }
     }
 
-    downloadCsvFile(`stayflow-${fileSlug}-${selectedDate}.csv`, headers, rows);
+    downloadCsvFile(`decamondo-pms-${fileSlug}-${selectedDate}.csv`, headers, rows);
   };
 
   const tabMetaMap: Record<

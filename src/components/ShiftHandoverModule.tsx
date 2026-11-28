@@ -332,9 +332,7 @@ export default function ShiftHandoverModule({
               <Building2 className="w-6 h-6 text-sky-400" />
             </div>
             <div>
-              <h2 className="text-lg font-black text-slate-950 uppercase tracking-wider">
-                DeCAMONDO BOSPHORUS HOTEL PMS
-              </h2>
+              <h2 className="text-lg font-black text-slate-950 tracking-wider flex items-center gap-2.5"><span>DeCamondo Bosphorus Hotel PMS</span><img src="/decamondo-logo.png" alt="DeCamondo Logo" className="h-7 w-auto object-contain" /></h2>
               <p className="text-xs font-bold text-slate-600">
                 REsepsiyon &amp; Vardiya Devir Teslim Raporu (Shift Handover Report)
               </p>

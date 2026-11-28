@@ -1103,7 +1103,7 @@ function ReservationCardModal({
       <body>
         <div class="container">
           <div class="header">
-            <h1>StayFlow Luxury Hotel &amp; Suites</h1>
+            <h1 style="display:inline-flex;align-items:center;justify-content:center;gap:10px;"><span>DeCamondo Bosphorus Hotel PMS</span><img src="${window.location.origin}/decamondo-logo.png" alt="DeCamondo Logo" style="height:36px;width:auto;object-fit:contain;" /></h1>
             <p>GUEST REGISTRATION CARD (MİSAFİR KAYIT FORMU)</p>
           </div>
 
@@ -3706,7 +3706,7 @@ function DecamondoBosphorusPmsInner() {
       roomNumber: "4101",
       guestName: "Ahmet Yılmaz",
       resCode: "PNR-1024",
-      text: "*[House Keeping (HK) Grubu]*\n🏨 *Oda:* 4101 (Ahmet Yılmaz - PNR: PNR-1024)\n📌 *İşlem:* CHECK OUT YAPILDI\n📝 *Detay:* Oda boşaltıldı ve çıkış işlemi tamamlandı.\n🕒 *Saat:* 11:30\n\n_Bu mesaj StayFlow PMS otelcilik yazılımından otomatik olarak iletilmiştir._",
+      text: "*[House Keeping (HK) Grubu]*\n🏨 *Oda:* 4101 (Ahmet Yılmaz - PNR: PNR-1024)\n📌 *İşlem:* CHECK OUT YAPILDI\n📝 *Detay:* Oda boşaltıldı ve çıkış işlemi tamamlandı.\n🕒 *Saat:* 11:30\n\n_Bu mesaj DeCamondo Bosphorus Hotel PMS otelcilik yazılımından otomatik olarak iletilmiştir._",
       timestamp: "Bugün 11:30",
     },
   ]);
@@ -3738,7 +3738,7 @@ function DecamondoBosphorusPmsInner() {
     const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
     const roomPart = roomNumber ? `\n🏨 *Oda:* ${roomNumber}` : "";
     const guestPart = guestName ? ` (${guestName}${resCode ? ` - PNR: ${resCode}` : ""})` : "";
-    const fullText = `*[${groupTitle}]*${roomPart}${guestPart}\n📌 *İşlem:* ${title}\n📝 *Detay:* ${message}\n🕒 *Saat:* ${nowStr}\n\n_Bu mesaj StayFlow PMS otelcilik yazılımından otomatik olarak iletilmiştir._`;
+    const fullText = `*[${groupTitle}]*${roomPart}${guestPart}\n📌 *İşlem:* ${title}\n📝 *Detay:* ${message}\n🕒 *Saat:* ${nowStr}\n\n_Bu mesaj DeCamondo Bosphorus Hotel PMS otelcilik yazılımından otomatik olarak iletilmiştir._`;
 
     const feedItem = {
       id: `WA-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -11593,7 +11593,7 @@ function DecamondoBosphorusPmsInner() {
       <div className="min-h-screen bg-[var(--pms-surface-bg)] flex items-center justify-center p-6">
         <div className="bg-white border border-slate-300 rounded-lg shadow-md px-6 py-5 flex items-center gap-3 text-xs font-bold text-slate-700">
           <Clock className="w-4 h-4 text-sky-600 animate-spin" />
-          <span>DeCAMONDO BOSPHORUS PMS · Cloud Firestore bağlantısı hazırlanıyor...</span>
+          <span>DeCamondo Bosphorus Hotel PMS · Cloud Firestore bağlantısı hazırlanıyor...</span>
         </div>
       </div>
     );
@@ -11608,7 +11608,7 @@ function DecamondoBosphorusPmsInner() {
               <BedDouble className="w-5 h-5 text-sky-400" />
             </div>
             <div>
-              <h1 className="font-extrabold text-base tracking-tight">DeCAMONDO BOSPHORUS PMS</h1>
+              <h1 className="font-extrabold text-base tracking-tight flex items-center gap-2"><span>DeCamondo Bosphorus Hotel PMS</span><img src="/decamondo-logo.png" alt="DeCamondo Logo" className="h-7 w-auto object-contain bg-white rounded px-1.5 py-0.5 shrink-0" /></h1>
               <p className="text-[11px] text-slate-300">
                 Cloud Firestore Gerçek Zamanlı Otel Operasyon Sistemi
               </p>
@@ -11645,7 +11645,7 @@ function DecamondoBosphorusPmsInner() {
   }
 
   if (rolesLoaded && !isAuthorizedStaff) {
-    return (<div className="min-h-screen bg-slate-100 flex items-center justify-center p-6"><div className="bg-white border border-rose-300 rounded-xl shadow-xl max-w-md w-full overflow-hidden"><div className="bg-rose-700 text-white px-5 py-4 flex items-center gap-3"><Lock className="w-5 h-5 text-rose-200 shrink-0" /><div><h1 className="font-extrabold text-sm uppercase">Yetkisiz Kullanici</h1><p className="text-[11px] text-rose-100">DeCAMONDO BOSPHORUS PMS Erisim Kontrolu</p></div></div><div className="p-5 flex flex-col gap-4 text-xs text-slate-700"><p className="font-semibold leading-relaxed">Oturum actiginiz <strong className="font-mono text-slate-900">{currentUser.email}</strong> hesabi henuz sistemde yetkilendirilmemis. Yoneticinizden e-posta adresinizi <strong>Ayarlar &gt; Personel &amp; Yetki Yonetimi</strong> bolumunden tanimlamasini isteyin.</p><button type="button" onClick={() => signOut(auth)} className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-slate-900 text-white font-extrabold text-xs cursor-pointer"><LogOut className="w-4 h-4" /><span>Cikis Yap / Farkli Google Hesabi Sec</span></button></div></div></div>);
+    return (<div className="min-h-screen bg-slate-100 flex items-center justify-center p-6"><div className="bg-white border border-rose-300 rounded-xl shadow-xl max-w-md w-full overflow-hidden"><div className="bg-rose-700 text-white px-5 py-4 flex items-center gap-3"><Lock className="w-5 h-5 text-rose-200 shrink-0" /><div><h1 className="font-extrabold text-sm uppercase">Yetkisiz Kullanici</h1><p className="text-[11px] text-rose-100">DeCamondo Bosphorus Hotel PMS Erişim Kontrolü</p></div></div><div className="p-5 flex flex-col gap-4 text-xs text-slate-700"><p className="font-semibold leading-relaxed">Oturum actiginiz <strong className="font-mono text-slate-900">{currentUser.email}</strong> hesabi henuz sistemde yetkilendirilmemis. Yoneticinizden e-posta adresinizi <strong>Ayarlar &gt; Personel &amp; Yetki Yonetimi</strong> bolumunden tanimlamasini isteyin.</p><button type="button" onClick={() => signOut(auth)} className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-slate-900 text-white font-extrabold text-xs cursor-pointer"><LogOut className="w-4 h-4" /><span>Cikis Yap / Farkli Google Hesabi Sec</span></button></div></div></div>);
   }
   return (
     <div className="min-h-screen bg-[var(--pms-surface-bg)] text-slate-900 flex flex-col transition-colors relative overflow-x-hidden">
@@ -11663,9 +11663,7 @@ function DecamondoBosphorusPmsInner() {
                 <div className="w-8 h-8 rounded-[var(--pms-radius)] bg-sky-500/15 border border-sky-400/30 flex items-center justify-center">
                   <BedDouble className="w-4 h-4 text-sky-400" />
                 </div>
-                <span className="font-extrabold text-base tracking-tight whitespace-nowrap">
-                  DeCAMONDO BOSPHORUS PMS
-                </span>
+                <span className="font-extrabold text-base tracking-tight whitespace-nowrap flex items-center gap-2"><span>DeCamondo Bosphorus Hotel PMS</span><img src="/decamondo-logo.png" alt="DeCamondo Logo" className="h-7 w-auto object-contain bg-white rounded px-1.5 py-0.5 shrink-0" /></span>
               </div>
               <span className="text-slate-600 hidden sm:inline">|</span>
               <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-300 font-medium">

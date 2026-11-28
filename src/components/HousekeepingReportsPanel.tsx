@@ -1248,7 +1248,7 @@ export function openPrintableReportWindow(params: {
     <html lang="tr">
     <head>
       <meta charset="UTF-8">
-      <title>StayFlow PMS Raporu - ${escapeReportHtml(title)}</title>
+      <title>DeCamondo Bosphorus Hotel PMS Raporu - ${escapeReportHtml(title)}</title>
       <style>
         body { font-family: Arial, sans-serif; margin: 0; padding: 20px; color: #1e293b; background: #fff; }
         .no-print { margin-bottom: 20px; }
@@ -2214,7 +2214,7 @@ export default function HousekeepingReportsPanel({
       inhouseFilter,
     });
     downloadCsvFile(
-      `stayflow-${payload.fileSlug}-${selectedDate}.csv`,
+      `decamondo-pms-${payload.fileSlug}-${selectedDate}.csv`,
       payload.headers,
       payload.rows
     );

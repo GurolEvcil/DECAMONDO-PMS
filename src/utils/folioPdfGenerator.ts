@@ -158,7 +158,7 @@ export function generateFolioPdf({
       ctx.font = '700 22px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif';
       ctx.textAlign = "left";
       ctx.fillText(
-        `DECAMONDO BOSPHORUS HOTEL PMS · PNR: ${reservation.resCode} (${reservation.firstName} ${reservation.lastName})`,
+        `DeCamondo Bosphorus Hotel PMS · PNR: ${reservation.resCode} (${reservation.firstName} ${reservation.lastName})`,
         MARGIN_X,
         cursorY
       );
@@ -290,7 +290,7 @@ export function generateFolioPdf({
   ctx.textAlign = "left";
   ctx.fillStyle = "#0f172a";
   ctx.font = '800 38px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif';
-  ctx.fillText("DECAMONDO BOSPHORUS HOTEL PMS", MARGIN_X, cursorY + 36);
+  ctx.fillText("DeCamondo Bosphorus Hotel PMS", MARGIN_X, cursorY + 36);
 
   ctx.fillStyle = "#0284c7";
   ctx.font = '900 54px "JetBrains Mono", Consolas, monospace';
@@ -968,7 +968,7 @@ export function generateFolioPdf({
     pageCtx.font = '500 18px "JetBrains Mono", Consolas, monospace';
     pageCtx.textAlign = "left";
     pageCtx.fillText(
-      `StayFlow PMS · ${reservation.resCode} · ${docBadge}`,
+      `DeCamondo Bosphorus Hotel PMS · ${reservation.resCode} · ${docBadge}`,
       MARGIN_X,
       PAGE_H - 44
     );

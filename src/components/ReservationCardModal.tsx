@@ -194,7 +194,7 @@ export function ReservationCardModal({
       <body>
         <div class="container">
           <div class="header">
-            <h1>StayFlow Luxury Hotel &amp; Suites</h1>
+            <h1 style="display:inline-flex;align-items:center;justify-content:center;gap:10px;"><span>DeCamondo Bosphorus Hotel PMS</span><img src="${window.location.origin}/decamondo-logo.png" alt="DeCamondo Logo" style="height:36px;width:auto;object-fit:contain;" /></h1>
             <p>GUEST REGISTRATION CARD (MİSAFİR KAYIT FORMU)</p>
           </div>
 
