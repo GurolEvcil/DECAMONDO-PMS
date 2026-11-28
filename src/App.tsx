@@ -11577,6 +11577,17 @@ function DecamondoBosphorusPmsInner() {
   // ==========================================================================
   // 7. ARAYÜZ (UI RENDER)
   // ==========================================================================
+  const currentUserEmailNorm = (currentUser?.email || "").trim().toLowerCase();
+  const matchedStaffMember = staffAssignments.find((m) => m.email.trim().toLowerCase() === currentUserEmailNorm);
+  const isPrimaryAdmin = Boolean(currentUserEmailNorm) && (currentUserEmailNorm === staffOwnerEmail.toLowerCase() || matchedStaffMember?.role === "MANAGER");
+  const isAuthorizedStaff = !rolesLoaded || !staffOwnerEmail || isPrimaryAdmin || Boolean(matchedStaffMember);
+  const enforcedStaffRole: UserRole | null = isPrimaryAdmin ? null : (matchedStaffMember?.role || null);
+  useEffect(() => {
+    if (!currentUser || !rolesLoaded || !isAuthorizedStaff) return;
+    if (enforcedStaffRole && currentUserRole !== enforcedStaffRole) setCurrentUserRole(enforcedStaffRole);
+    if (enforcedStaffRole === "HOUSEKEEPING" && activeModule !== "HOUSEKEEPING" && activeModule !== "TALEPLER") setActiveModule("HOUSEKEEPING");
+  }, [currentUser, rolesLoaded, isAuthorizedStaff, enforcedStaffRole, currentUserRole, activeModule]);
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-[var(--pms-surface-bg)] flex items-center justify-center p-6">
@@ -11633,16 +11644,6 @@ function DecamondoBosphorusPmsInner() {
     );
   }
 
-  const currentUserEmailNorm = (currentUser.email || "").trim().toLowerCase();
-  const matchedStaffMember = staffAssignments.find((m) => m.email.trim().toLowerCase() === currentUserEmailNorm);
-  const isPrimaryAdmin = Boolean(currentUserEmailNorm) && (currentUserEmailNorm === staffOwnerEmail.toLowerCase() || matchedStaffMember?.role === "MANAGER");
-  const isAuthorizedStaff = !rolesLoaded || !staffOwnerEmail || isPrimaryAdmin || Boolean(matchedStaffMember);
-  const enforcedStaffRole: UserRole | null = isPrimaryAdmin ? null : (matchedStaffMember?.role || null);
-  useEffect(() => {
-    if (!currentUser || !rolesLoaded || !isAuthorizedStaff) return;
-    if (enforcedStaffRole && currentUserRole !== enforcedStaffRole) setCurrentUserRole(enforcedStaffRole);
-    if (enforcedStaffRole === "HOUSEKEEPING" && activeModule !== "HOUSEKEEPING" && activeModule !== "TALEPLER") setActiveModule("HOUSEKEEPING");
-  }, [currentUser, rolesLoaded, isAuthorizedStaff, enforcedStaffRole, currentUserRole, activeModule]);
   if (rolesLoaded && !isAuthorizedStaff) {
     return (<div className="min-h-screen bg-slate-100 flex items-center justify-center p-6"><div className="bg-white border border-rose-300 rounded-xl shadow-xl max-w-md w-full overflow-hidden"><div className="bg-rose-700 text-white px-5 py-4 flex items-center gap-3"><Lock className="w-5 h-5 text-rose-200 shrink-0" /><div><h1 className="font-extrabold text-sm uppercase">Yetkisiz Kullanici</h1><p className="text-[11px] text-rose-100">DeCAMONDO BOSPHORUS PMS Erisim Kontrolu</p></div></div><div className="p-5 flex flex-col gap-4 text-xs text-slate-700"><p className="font-semibold leading-relaxed">Oturum actiginiz <strong className="font-mono text-slate-900">{currentUser.email}</strong> hesabi henuz sistemde yetkilendirilmemis. Yoneticinizden e-posta adresinizi <strong>Ayarlar &gt; Personel &amp; Yetki Yonetimi</strong> bolumunden tanimlamasini isteyin.</p><button type="button" onClick={() => signOut(auth)} className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-slate-900 text-white font-extrabold text-xs cursor-pointer"><LogOut className="w-4 h-4" /><span>Cikis Yap / Farkli Google Hesabi Sec</span></button></div></div></div>);
   }
