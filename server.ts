@@ -66,7 +66,7 @@ function extractCurrencyRates(
 
 async function fetchTcmbTodayRates(): Promise<TcmbRatesPayload> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 7000);
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
 
   try {
     const response = await fetch("https://www.tcmb.gov.tr/kurlar/today.xml", {

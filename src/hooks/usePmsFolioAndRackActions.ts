@@ -65,6 +65,8 @@ import {
 
 
 export function usePmsFolioAndRackActions(base: any) {
+  const getHasRackUnsavedChanges = () => typeof base?.getHasRackUnsavedChanges === "function" ? Boolean(base.getHasRackUnsavedChanges()) : Boolean(base?.hasRackUnsavedChanges);
+  const getResolvedReservations = () => typeof base.getResolvedReservations === "function" ? base.getResolvedReservations() : (base.getResolvedReservations() || []);
   const {
     activeRateType,
     activeRolePerms,
@@ -136,6 +138,7 @@ export function usePmsFolioAndRackActions(base: any) {
     waSettings,
     whatsappGroupPhone,
     whatsappTechPhone
+,
   } = base;
 
   const deepCloneRackData = <T,>(value: T): T =>
@@ -145,7 +148,7 @@ export function usePmsFolioAndRackActions(base: any) {
   const handleOpenRackCard = (room: HotelRoom) => {
     const liveRoom = rooms.find((rm) => rm.roomNumber === room.roomNumber) || room;
     const liveGuest =
-      resolvedReservations.find(
+      getResolvedReservations().find(
         (r) => r.lifecycle === "INHOUSE" && r.roomNumber === room.roomNumber
       ) || null;
     const liveNotes = getRoomNoteListsForRoom(room.roomNumber);
@@ -255,7 +258,7 @@ export function usePmsFolioAndRackActions(base: any) {
   const handleConfirmCancelCheckIn = async () => {
     if (!currentUser || !checkInCancelConfirmTarget || isCancellingCheckIn) return;
     const targetRes =
-      resolvedReservations.find((r) => r.id === checkInCancelConfirmTarget.id) ||
+      getResolvedReservations().find((r) => r.id === checkInCancelConfirmTarget.id) ||
       checkInCancelConfirmTarget;
 
     const canCancelCheckInToday =
@@ -329,7 +332,7 @@ export function usePmsFolioAndRackActions(base: any) {
   const handleConfirmReinstateCheckOut = async () => {
     if (!currentUser || !reinstateConfirmTarget || isReinstatingCheckOut) return;
     const targetRes =
-      resolvedReservations.find((r) => r.id === reinstateConfirmTarget.id) ||
+      getResolvedReservations().find((r) => r.id === reinstateConfirmTarget.id) ||
       reinstateConfirmTarget;
 
     const canReinstateToday =
@@ -832,7 +835,7 @@ export function usePmsFolioAndRackActions(base: any) {
   };
 
   const handleRequestCloseRackCard = (openResCardAfter?: Reservation | null) => {
-    if (hasRackUnsavedChanges) {
+    if (getHasRackUnsavedChanges()) {
       setRackCloseConfirm({ open: true, openResCardAfter: openResCardAfter || null });
       return;
     }
@@ -893,7 +896,7 @@ export function usePmsFolioAndRackActions(base: any) {
       (rackOperationDraft?.guest?.id === companyFolioModal.reservationId
         ? rackOperationDraft.guest
         : undefined) ||
-      resolvedReservations.find((r) => r.id === companyFolioModal.reservationId);
+      getResolvedReservations().find((r) => r.id === companyFolioModal.reservationId);
 
     if (!liveRes) {
       setCompanyFolioConfirmOpen(false);

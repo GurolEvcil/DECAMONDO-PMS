@@ -1,3 +1,5 @@
+import { usePmsTheme } from "./ThemeContext";
+import { RACK_STATUS_STYLES } from "../utils/pmsBootstrap";
 import type { PmsControllerCtx } from "../hooks/useDecamondoPmsController";
 
 
@@ -51,6 +53,7 @@ import {
 } from "../App";
 
 export function InhouseRackView({ ctx }: { ctx: PmsControllerCtx }) {
+  const { tokens } = usePmsTheme();
   const {
     activeInhouseRoomRequests,
     activeModule,

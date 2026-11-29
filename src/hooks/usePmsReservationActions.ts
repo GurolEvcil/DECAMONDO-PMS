@@ -73,6 +73,8 @@ import {
 
 
 export function usePmsReservationActions(base: any) {
+  const appendArchiveRoomRequestToBatch = (...args: any[]) => typeof base?.appendArchiveRoomRequestToBatch === "function" ? base.appendArchiveRoomRequestToBatch(...args) : undefined;
+  const getResolvedReservations = () => typeof base?.getResolvedReservations === "function" ? base.getResolvedReservations() : (base?.getResolvedReservations() || []);
   const {
     activeBusinessDate,
     activeRateType,
@@ -2109,7 +2111,7 @@ export function usePmsReservationActions(base: any) {
   };
   // EOD PRE-FLIGHT -> NO-SHOW VE +1 GECE UZATMA
   const handleMarkNoShow = async (resId: string) => {
-    const target = resolvedReservations.find((r) => r.id === resId);
+    const target = getResolvedReservations().find((r) => r.id === resId);
     if (!target || !currentUser) return;
     const nowTime = formatNowTimestamp(systemToday);
     const resPath = `reservations/${target.id}`;
@@ -2138,11 +2140,11 @@ export function usePmsReservationActions(base: any) {
   };
 
   const handleExtendStayOneNight = async (resId: string) => {
-    const target = resolvedReservations.find((r) => r.id === resId);
+    const target = getResolvedReservations().find((r) => r.id === resId);
     if (!target || !currentUser) return;
     const nextOut = addDaysISO(target.checkOut, 1);
     if (target.roomNumber) {
-      const conflict = resolvedReservations.find(
+      const conflict = getResolvedReservations().find(
         (other) =>
           other.id !== target.id &&
           (other.lifecycle === "INHOUSE") &&
@@ -2198,7 +2200,7 @@ export function usePmsReservationActions(base: any) {
     nextCheckIn: string,
     nextCheckOut: string
   ): Promise<boolean> => {
-    const targetRes = resolvedReservations.find((r) => r.id === resId);
+    const targetRes = getResolvedReservations().find((r) => r.id === resId);
     const isDayUseTarget = isDayUseAccommodation(targetRes?.accommodationType);
     const invalidDates = isDayUseTarget ? nextCheckOut < nextCheckIn : nextCheckOut <= nextCheckIn;
     if (!targetRes || invalidDates || !currentUser) return false;
@@ -2218,7 +2220,7 @@ export function usePmsReservationActions(base: any) {
     }
 
     if (targetRoomId) {
-      const conflict = resolvedReservations.find(
+      const conflict = getResolvedReservations().find(
         (other) =>
           other.id !== resId &&
           other.lifecycle === "INHOUSE" &&
@@ -2295,7 +2297,7 @@ export function usePmsReservationActions(base: any) {
     resId: string,
     targetRoomId: string | null
   ): Promise<boolean> => {
-    const targetRes = resolvedReservations.find((r) => r.id === resId);
+    const targetRes = getResolvedReservations().find((r) => r.id === resId);
     if (!targetRes || !currentUser) return false;
     if (targetRes.roomNumber === targetRoomId) return true;
 
@@ -2314,7 +2316,7 @@ export function usePmsReservationActions(base: any) {
     }
 
     if (targetRoomId) {
-      const conflict = resolvedReservations.find(
+      const conflict = getResolvedReservations().find(
         (other) =>
           other.id !== resId &&
           other.lifecycle === "INHOUSE" &&
@@ -2477,7 +2479,7 @@ export function usePmsReservationActions(base: any) {
     nextCheckIn: string,
     nextCheckOut: string
   ) => {
-    const targetRes = resolvedReservations.find((r) => r.id === resId);
+    const targetRes = getResolvedReservations().find((r) => r.id === resId);
     if (!targetRes || nextCheckOut <= nextCheckIn) return;
     await handleMoveReservationAndDates(
       resId,

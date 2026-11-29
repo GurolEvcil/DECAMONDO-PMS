@@ -2743,10 +2743,8 @@ export function useDecamondoPmsController() {
     openEarlyCheckOutModal,
     openRoomPhysicalStatusModal,
     validateRoomChangeTarget
-  } = usePmsReservationActions(baseCtx);
-  const {
-    appendArchiveRoomRequestToBatch,
-    closeRackCardImmediately,
+  } = usePmsReservationActions({ ...baseCtx, getResolvedReservations: () => resolvedReservations });
+  const {    closeRackCardImmediately,
     deepCloneRackData,
     deleteSingleRoomNoteForRoom,
     getEffectiveCheckInRatesForRes,
@@ -2779,7 +2777,7 @@ export function useDecamondoPmsController() {
     sanitizeRoomNoteEntries,
     saveRoomNoteForRoom,
     toggleRoomNoteSolvedForRoom
-  } = usePmsFolioAndRackActions(baseCtx);
+  } = usePmsFolioAndRackActions({ ...baseCtx, getResolvedReservations: () => resolvedReservations, getHasRackUnsavedChanges: () => hasRackUnsavedChanges });
 
   // ==========================================================================
   // 6. HESAPLANMIŞ VERİLER VE FİLTRELEME / SIRALAMA
@@ -3406,7 +3404,6 @@ export function useDecamondoPmsController() {
     activeRackRoom,
     activeRateType,
     activeRolePerms,
-    appendArchiveRoomRequestToBatch,
     appendRoomChangeDirtyStatusLog,
     appendRoomChangeToBatch,
     archivedRoomRequests,

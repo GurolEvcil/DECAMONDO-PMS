@@ -1,3 +1,4 @@
+import { PAYMENT_BADGE_STYLES } from "../utils/pmsBootstrap";
 import type { PmsControllerCtx } from "../hooks/useDecamondoPmsController";
 
 
