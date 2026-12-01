@@ -1,4 +1,4 @@
-import { serverTimestamp } from "firebase/firestore";
+﻿import { serverTimestamp } from "firebase/firestore";
 import { isDayUseAccommodation, normalizeAccommodationType } from "../types/pms";
 import { addDaysISO, type UserRole, type RoomCategory, type HotelRoom, type RackDisplayStatus, type PaymentStatus, type RoomRequests, type Reservation } from "../App";
 
@@ -22,7 +22,7 @@ export const USER_ROLES: Record<
     canLockRoom: false,
   },
   HOUSEKEEPING: {
-    label: "Housekeeping Şefi",
+    label: "Housekeeping Departmanı",
     shortLabel: "Housekeeping",
     canLockRoom: false,
   },

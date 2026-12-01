@@ -1133,7 +1133,7 @@ function DecamondoBosphorusPmsInner() {
                 { key: "col6", title: "Koyu Bej", bg: "bg-[#4a4036]" },
               ] as const
             ).map((colMeta, cIdx, arr) => {
-              const colItems = headerCols[colMeta.key].filter((id) => { if (currentUserRole === "HOUSEKEEPING") return ["HOUSEKEEPING", "TALEPLER", "THEME", "LOGOUT"].includes(id); if (!isPrimaryAdmin && id === "SETTINGS") return false; if (!activeRolePerms.canRunEndOfDay && id === "END_OF_DAY") return false; return true; });
+              const colItems = headerCols[colMeta.key].filter((id) => { if (currentUserRole === "HOUSEKEEPING") return ["HOUSEKEEPING", "RAPORLAR", "TALEPLER", "LOST_AND_FOUND", "LOGOUT"].includes(id); if (!isPrimaryAdmin && id === "SETTINGS") return false; if (!activeRolePerms.canRunEndOfDay && id === "END_OF_DAY") return false; return true; });
               return (
                 <div
                   key={colMeta.key}
