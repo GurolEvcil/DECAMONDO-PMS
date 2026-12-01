@@ -1,3 +1,6 @@
+import { collection, onSnapshot } from "firebase/firestore";
+import { db } from "../firebase";
+import type { ProfileRecord } from "./ProfilesModule";
 import React, { useState, useMemo } from "react";
 import {
   CalendarPlus,
@@ -126,6 +129,47 @@ export function ReservationCardModal({
   );
   const [companyName, setCompanyName] = useState(initialData?.companyName || "");
   const [companyTaxNo, setCompanyTaxNo] = useState(initialData?.companyTaxNo || "");
+
+  // PROFILES (Firestore) entegrasyonu
+  const [pmsProfiles, setPmsProfiles] = useState<ProfileRecord[]>([]);
+  const [profileSearch, setProfileSearch] = useState("");
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+
+  React.useEffect(() => {
+    const unsub = onSnapshot(collection(db, "pms_profiles"), (snap) => {
+      const list = snap.docs.map((d) => ({ ...(d.data() as ProfileRecord), id: d.id }));
+      setPmsProfiles(list);
+    });
+    return () => unsub();
+  }, []);
+
+  const filteredPmsProfiles = pmsProfiles.filter((p) => {
+    if (!profileSearch.trim()) return true;
+    const q = profileSearch.toLowerCase();
+    return (
+      (p.profileCode || "").toLowerCase().includes(q) ||
+      (p.isim || "").toLowerCase().includes(q) ||
+      (p.soyIsim || "").toLowerCase().includes(q) ||
+      (p.acenta || "").toLowerCase().includes(q) ||
+      (p.gsmNo || "").toLowerCase().includes(q) ||
+      (p.tcKimlikNo || "").toLowerCase().includes(q) ||
+      (p.vergiKimlikNo || "").toLowerCase().includes(q)
+    );
+  });
+
+  const handleSelectPmsProfile = (p: ProfileRecord) => {
+    if (p.isim) setFirstName(p.isim);
+    if (p.soyIsim) setLastName(p.soyIsim);
+    if (p.gsmNo) setPhone(p.gsmNo);
+    if (p.email) setEmail(p.email);
+    if (p.acenta) setCompanyName(p.acenta);
+    if (p.vergiKimlikNo) setCompanyTaxNo(p.vergiKimlikNo);
+    const label = [p.profileCode, [p.isim, p.soyIsim].filter(Boolean).join(" "), p.acenta]
+      .filter(Boolean)
+      .join(" - ");
+    setProfileSearch(label);
+    setShowProfileDropdown(false);
+  };
   const [roomNumber, setRoomNumber] = useState(initialData?.roomNumber || "");
   const [checkInDate, setCheckInDate] = useState(initialData?.checkIn || defaultCheckInDate);
   const [accommodationType, setAccommodationType] = useState<AccommodationType>(() =>
@@ -615,6 +659,73 @@ export function ReservationCardModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 flex flex-col gap-3 text-xs overflow-y-auto">
+        {/* PROFILES (Firestore) Hizli Profil Secici */}
+        <div className="relative bg-emerald-950/30 border border-emerald-500/30 rounded-lg p-2.5">
+          <div className="flex items-center justify-between mb-1">
+            <label className="text-[11px] font-bold text-emerald-300 uppercase tracking-wide">
+              PROFILES Kayıtlı Profilden Doldur ({pmsProfiles.length} Kayıt)
+            </label>
+            {profileSearch && (
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileSearch("");
+                  setShowProfileDropdown(false);
+                }}
+                className="text-[10px] text-slate-400 hover:text-white cursor-pointer"
+              >
+                Temizle
+              </button>
+            )}
+          </div>
+          <input
+            type="text"
+            value={profileSearch}
+            onFocus={() => setShowProfileDropdown(true)}
+            onChange={(e) => {
+              setProfileSearch(e.target.value);
+              setShowProfileDropdown(true);
+            }}
+            placeholder="Profil kodu (PRF-1001), isim, acenta, GSM veya VKN ile ara..."
+            className="w-full px-2.5 py-1.5 text-xs bg-slate-900 border border-slate-700 rounded text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500"
+          />
+          {showProfileDropdown && (
+            <div className="absolute left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-slate-900 border border-emerald-500/40 rounded-lg shadow-2xl z-50 divide-y divide-slate-800">
+              {filteredPmsProfiles.length === 0 ? (
+                <div className="p-2.5 text-slate-400 text-center">Eşleşen profil bulunamadı.</div>
+              ) : (
+                filteredPmsProfiles.slice(0, 15).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => handleSelectPmsProfile(p)}
+                    className="w-full text-left px-3 py-2 hover:bg-emerald-600/20 flex items-center justify-between gap-2 cursor-pointer transition"
+                  >
+                    <div>
+                      <span className="font-mono font-bold text-emerald-400 mr-2">{p.profileCode}</span>
+                      <span className="font-semibold text-white">
+                        {[p.isim, p.soyIsim].filter(Boolean).join(" ") || p.acenta || "İsimsiz"}
+                      </span>
+                      {p.acenta && (p.isim || p.soyIsim) && (
+                        <span className="text-slate-400 ml-1">({p.acenta})</span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-400 whitespace-nowrap">
+                      {p.gsmNo || p.vergiKimlikNo || p.email || ""}
+                    </div>
+                  </button>
+                ))
+              )}
+              <button
+                type="button"
+                onClick={() => setShowProfileDropdown(false)}
+                className="w-full py-1 text-[10px] text-center text-slate-400 hover:text-white bg-slate-950 cursor-pointer"
+              >
+                Listeyi Kapat
+              </button>
+            </div>
+          )}
+        </div>
           {isCancelledRes && (
             <div className="p-2.5 rounded-md border bg-rose-50 border-rose-300 text-rose-950 flex items-start gap-2">
               <Ban className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />

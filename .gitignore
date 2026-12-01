@@ -6,4 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
-whatsapp-bridge/ 
+whatsapp-bridge/
+start-pms-hidden.vbs
+start-pms.bat
+stop-pms.bat

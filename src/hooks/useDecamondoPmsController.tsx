@@ -228,6 +228,7 @@ export function useDecamondoPmsController() {
           if (!allItems.includes("TALEPLER")) cleaned.col3.push("TALEPLER");
           if (!allItems.includes("HOUSEKEEPING")) cleaned.col3.push("HOUSEKEEPING");
           if (!allItems.includes("GUEST_CRM")) cleaned.col4.push("GUEST_CRM");
+          if (!allItems.includes("PROFILES")) cleaned.col4.push("PROFILES");
           if (!allItems.includes("LOST_AND_FOUND")) cleaned.col3.push("LOST_AND_FOUND");
           if (!allItems.includes("MINIBAR_POS")) cleaned.col4.push("MINIBAR_POS");
           if (!allItems.includes("PREVENTIVE_MAINTENANCE")) cleaned.col3.push("PREVENTIVE_MAINTENANCE");
@@ -252,6 +253,7 @@ export function useDecamondoPmsController() {
         "GROUP_RESERVATIONS",
         "MINIBAR_POS",
         "GUEST_CRM",
+        "PROFILES",
         "RATE_PLANS",
         "CHANNEL_MANAGER",
       ],

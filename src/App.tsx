@@ -1,4 +1,5 @@
 import React from "react";
+import MobileFieldTasksView from "./components/MobileFieldTasksView";
 import {
   collection,
   doc,
@@ -60,6 +61,7 @@ import RequestsModule from "./components/RequestsModule";
 import HousekeepingDashboard from "./components/HousekeepingDashboard";
 import PastStayOperationCardModal from "./components/PastStayOperationCardModal";
 import GuestCrmModule from "./components/GuestCrmModule";
+import ProfilesModule from "./components/ProfilesModule";
 import LostAndFoundModule from "./components/LostAndFoundModule";
 import MinibarPosModule from "./components/MinibarPosModule";
 import PreventiveMaintenanceModule from "./components/PreventiveMaintenanceModule";
@@ -124,6 +126,7 @@ export type MainModule =
   | "TALEPLER"
   | "HOUSEKEEPING"
   | "GUEST_CRM"
+  | "PROFILES"
   | "LOST_AND_FOUND"
   | "MINIBAR_POS"
   | "PREVENTIVE_MAINTENANCE"
@@ -967,6 +970,13 @@ function DecamondoBosphorusPmsInner() {
     waSettings
   } = ctx;
 
+  const [isFieldTasksMode, setIsFieldTasksMode] = React.useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("view") === "field-tasks") return true;
+    return window.innerWidth <= 768;
+  });
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-[var(--pms-surface-bg)] flex items-center justify-center p-6">
@@ -987,7 +997,14 @@ function DecamondoBosphorusPmsInner() {
               <BedDouble className="w-5 h-5 text-sky-400" />
             </div>
             <div>
-              <h1 className="font-extrabold text-base tracking-tight flex items-center gap-2"><span>DeCamondo Bosphorus Hotel PMS</span><img src="/decamondo-logo.png" alt="DeCamondo Logo" className="h-7 w-auto object-contain bg-white rounded px-1.5 py-0.5 shrink-0" /></h1>
+              <h1 className="font-extrabold text-base tracking-tight flex items-center gap-2">
+                <span>DeCamondo Bosphorus Hotel PMS</span>
+                <img
+                  src="/decamondo-logo.png"
+                  alt="DeCamondo Logo"
+                  className="h-7 w-auto object-contain bg-white rounded px-1.5 py-0.5 shrink-0"
+                />
+              </h1>
               <p className="text-[11px] text-slate-300">
                 Cloud Firestore Gerçek Zamanlı Otel Operasyon Sistemi
               </p>
@@ -1024,8 +1041,53 @@ function DecamondoBosphorusPmsInner() {
   }
 
   if (rolesLoaded && !isAuthorizedStaff) {
-    return (<div className="min-h-screen bg-slate-100 flex items-center justify-center p-6"><div className="bg-white border border-rose-300 rounded-xl shadow-xl max-w-md w-full overflow-hidden"><div className="bg-rose-700 text-white px-5 py-4 flex items-center gap-3"><Lock className="w-5 h-5 text-rose-200 shrink-0" /><div><h1 className="font-extrabold text-sm uppercase">Yetkisiz Kullanici</h1><p className="text-[11px] text-rose-100">DeCamondo Bosphorus Hotel PMS Erişim Kontrolü</p></div></div><div className="p-5 flex flex-col gap-4 text-xs text-slate-700"><p className="font-semibold leading-relaxed">Oturum actiginiz <strong className="font-mono text-slate-900">{currentUser.email}</strong> hesabi henuz sistemde yetkilendirilmemis. Yoneticinizden e-posta adresinizi <strong>Ayarlar &gt; Personel &amp; Yetki Yonetimi</strong> bolumunden tanimlamasini isteyin.</p><button type="button" onClick={() => signOut(auth)} className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-slate-900 text-white font-extrabold text-xs cursor-pointer"><LogOut className="w-4 h-4" /><span>Cikis Yap / Farkli Google Hesabi Sec</span></button></div></div></div>);
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
+        <div className="bg-white border border-rose-300 rounded-xl shadow-xl max-w-md w-full overflow-hidden">
+          <div className="bg-rose-700 text-white px-5 py-4 flex items-center gap-3">
+            <Lock className="w-5 h-5 text-rose-200 shrink-0" />
+            <div>
+              <h1 className="font-extrabold text-sm uppercase">Yetkisiz Kullanici</h1>
+              <p className="text-[11px] text-rose-100">DeCamondo Bosphorus Hotel PMS Erişim Kontrolü</p>
+            </div>
+          </div>
+          <div className="p-5 flex flex-col gap-4 text-xs text-slate-700">
+            <p className="font-semibold leading-relaxed">
+              Oturum actiginiz <strong className="font-mono text-slate-900">{currentUser.email}</strong> hesabi henuz sistemde yetkilendirilmemis. Yoneticinizden e-posta adresinizi <strong>Ayarlar &gt; Personel &amp; Yetki Yonetimi</strong> bolumunden tanimlamasini isteyin.
+            </p>
+            <button
+              type="button"
+              onClick={() => signOut(auth)}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-slate-900 text-white font-extrabold text-xs cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Cikis Yap / Farkli Google Hesabi Sec</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
+
+  if (isFieldTasksMode) {
+    return (
+      <MobileFieldTasksView
+        rooms={rooms}
+        roomRequests={activeInhouseRoomRequests}
+        maintenanceTasks={maintenanceTasks}
+        onToggleNoteSolved={toggleRoomNoteSolvedForRoom}
+        onToggleRoomClean={(rm) => handleToggleRoomDirty(rm.roomNumber)}
+        onCompleteMaintenanceTask={(task) =>
+          handleSaveMaintenanceTask({
+            ...task,
+            status: "COMPLETED",
+          })
+        }
+        onExitMobileView={() => setIsFieldTasksMode(false)}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[var(--pms-surface-bg)] text-slate-900 flex flex-col transition-colors relative overflow-x-hidden">
       {/* Modül Geçiş İlerleme Çizgisi */}
@@ -1099,6 +1161,7 @@ function DecamondoBosphorusPmsInner() {
                       "TALEPLER",
                       "HOUSEKEEPING",
                       "GUEST_CRM",
+                      "PROFILES",
                       "LOST_AND_FOUND",
                       "MINIBAR_POS",
                       "PREVENTIVE_MAINTENANCE",
@@ -1143,6 +1206,7 @@ function DecamondoBosphorusPmsInner() {
                         RAPORLAR: { label: "RAPORLAR", icon: <FileText className="w-3.5 h-3.5 text-sky-300" /> },
                         TALEPLER: { label: "TALEPLER", icon: <StickyNote className="w-3.5 h-3.5 text-amber-300" />, count: openRequestsTotalCount },
                         HOUSEKEEPING: { label: "HOUSEKEEPING", icon: <ClipboardCheck className="w-3.5 h-3.5 text-emerald-300" />, count: hkActionableCount },
+                        PROFILES: { label: "PROFILES", icon: <UserSquare2 className="w-3.5 h-3.5 text-emerald-300" /> },
                         GUEST_CRM: { label: "MİSAFİR PROFİLLERİ", icon: <UserSquare2 className="w-3.5 h-3.5 text-sky-300" />, count: moduleCounts.stayGuestProfileCount },
                         LOST_AND_FOUND: { label: "KAYIP EŞYA", icon: <PackageSearch className="w-3.5 h-3.5 text-amber-300" />, count: lostFoundItems.filter((i) => i.status === "FOUND" || i.status === "CONTACTED").length },
                         MINIBAR_POS: { label: "MİNİBAR & POS", icon: <ShoppingBag className="w-3.5 h-3.5 text-emerald-300" /> },
@@ -1240,7 +1304,6 @@ function DecamondoBosphorusPmsInner() {
                             </button>
                           </div>
                         );
-
 
                       case "NEW_RESERVATION":
                         return (
@@ -1471,6 +1534,8 @@ function DecamondoBosphorusPmsInner() {
             onNavigateToRack={() => handleModuleChange("INHOUSE_RACK")}
           />
         )}
+
+        {activeModule === "PROFILES" && <ProfilesModule />}
 
         {activeModule === "GUEST_CRM" && (
           <GuestCrmModule
@@ -2011,4 +2076,3 @@ export default function DecamondoBosphorusPmsApp() {
     </PmsThemeProvider>
   );
 }
-
