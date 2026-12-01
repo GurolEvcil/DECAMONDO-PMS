@@ -3,7 +3,7 @@ chcp 65001 >nul
 cd /d "%~dp0"
 
 echo ==========================================
-echo   DECAMONDO PMS - GITHUB & FIREBASE DEPLOY
+echo   DECAMONDO PMS - GITHUB ve FIREBASE DEPLOY
 echo ==========================================
 echo.
 

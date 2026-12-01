@@ -775,6 +775,7 @@ export function getLocalTodayISO() {
 
 function DecamondoBosphorusPmsInner() {
   const ctx = useDecamondoPmsController();
+  const [profilesSubTab, setProfilesSubTab] = useState<"PRF" | "CRM">("PRF");
   const {
     activeInhouseRoomRequests,
     activeModule,
@@ -1161,7 +1162,6 @@ function DecamondoBosphorusPmsInner() {
                       "TALEPLER",
                       "HOUSEKEEPING",
                       "GUEST_CRM",
-                      "PROFILES",
                       "LOST_AND_FOUND",
                       "MINIBAR_POS",
                       "PREVENTIVE_MAINTENANCE",
@@ -1534,11 +1534,36 @@ function DecamondoBosphorusPmsInner() {
             onNavigateToRack={() => handleModuleChange("INHOUSE_RACK")}
           />
         )}
-
-        {activeModule === "PROFILES" && <ProfilesModule />}
-
         {activeModule === "GUEST_CRM" && (
-          <GuestCrmModule
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 px-4 md:px-6 pt-4">
+              <button
+                type="button"
+                onClick={() => setProfilesSubTab("PRF")}
+                className={`px-4 py-2 rounded-lg text-xs font-bold tracking-wide transition cursor-pointer border ${
+                  profilesSubTab === "PRF"
+                    ? "bg-emerald-600 text-white border-emerald-500 shadow"
+                    : "bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700"
+                }`}
+              >
+                KİŞİ / ACENTA / ŞİRKET PROFİLLERİ (PRF)
+              </button>
+              <button
+                type="button"
+                onClick={() => setProfilesSubTab("CRM")}
+                className={`px-4 py-2 rounded-lg text-xs font-bold tracking-wide transition cursor-pointer border ${
+                  profilesSubTab === "CRM"
+                    ? "bg-sky-600 text-white border-sky-500 shadow"
+                    : "bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700"
+                }`}
+              >
+                MİSAFİR GEÇMİŞİ & CRM
+              </button>
+            </div>
+            {profilesSubTab === "PRF" ? (
+              <ProfilesModule />
+            ) : (
+              <GuestCrmModule
             profiles={guestProfiles}
             reservations={resolvedReservations}
             rooms={rooms}
@@ -1575,6 +1600,8 @@ function DecamondoBosphorusPmsInner() {
               setResModal({ isOpen: true, mode: "EDIT", target: res })
             }
           />
+            )}
+          </div>
         )}
 
         {activeModule === "LOST_AND_FOUND" && (
