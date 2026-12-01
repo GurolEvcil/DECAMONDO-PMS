@@ -1,4 +1,4 @@
-const CACHE_NAME = "decamondo-pwa-v2";
+const CACHE_NAME = "decamondo-pwa-v4";
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/icon-192.png",
@@ -82,6 +82,9 @@ self.addEventListener("notificationclick", (event) => {
       for (const client of clientList) {
         if ("focus" in client) {
           client.postMessage({ type: "HK_OPEN_MODULE", module: targetModule });
+          if ("navigate" in client && !client.url.includes("module=" + encodeURIComponent(targetModule))) {
+            return client.navigate(targetUrl).then((c) => (c || client).focus());
+          }
           return client.focus();
         }
       }

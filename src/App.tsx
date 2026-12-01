@@ -125,6 +125,7 @@ export type MainModule =
   | "RAPORLAR"
   | "TALEPLER"
   | "HOUSEKEEPING"
+  | "TEKNIK_SERVIS"
   | "GUEST_CRM"
   | "PROFILES"
   | "LOST_AND_FOUND"
@@ -974,13 +975,40 @@ function DecamondoBosphorusPmsInner() {
 React.useEffect(() => {
     if (
       currentUserRole === "HOUSEKEEPING" &&
-      !["HOUSEKEEPING", "RAPORLAR", "TALEPLER", "LOST_AND_FOUND"].includes(activeModule)
+      !["HOUSEKEEPING",
+                      "TEKNIK_SERVIS", "RAPORLAR", "TALEPLER", "LOST_AND_FOUND"].includes(activeModule)) { setActiveModule("HOUSEKEEPING"); } if (currentUserRole === "TECHNICIAN" && !["TEKNIK_SERVIS", "TALEPLER", "PREVENTIVE_MAINTENANCE", "RAPORLAR"].includes(activeModule)
     ) {
       setActiveModule("HOUSEKEEPING");
     }
   }, [currentUserRole, activeModule, setActiveModule]);
+  React.useEffect(() => {
+    const validMods = new Set(["HOUSEKEEPING", "TEKNIK_SERVIS", "TALEPLER", "PREVENTIVE_MAINTENANCE", "RAPORLAR", "LOST_AND_FOUND"]);
+    const applyModule = (raw: unknown) => {
+      const mod = String(raw || "").trim().toUpperCase();
+      if (!validMods.has(mod)) return;
+      setActiveModule(mod as never);
+      try {
+        const u = new URL(window.location.href);
+        if (u.searchParams.has("module")) {
+          u.searchParams.delete("module");
+          window.history.replaceState({}, "", u.pathname + (u.search ? u.search : ""));
+        }
+      } catch {}
+    };
+    try {
+      const initialMod = new URLSearchParams(window.location.search).get("module");
+      if (initialMod) applyModule(initialMod);
+    } catch {}
+    const onSwMsg = (ev: MessageEvent) => {
+      if (ev && ev.data && ev.data.type === "HK_OPEN_MODULE") applyModule(ev.data.module);
+    };
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", onSwMsg);
+      return () => navigator.serviceWorker.removeEventListener("message", onSwMsg);
+    }
+  }, [currentUserRole, setActiveModule]);
 
-  const hkAlertQueue: unknown[] = []; const playHkToneAndVibrate = () => { try { if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate([120, 60, 120]); const AC = (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext; if (AC) { const ctx = new AC(); const osc = ctx.createOscillator(); const gain = ctx.createGain(); osc.connect(gain); gain.connect(ctx.destination); osc.frequency.value = 880; gain.gain.value = 0.05; osc.start(); osc.stop(ctx.currentTime + 0.14); } } catch {} }; const [hkPushStatus, setHkPushStatus] = React.useState<string>(""); const registerHkPushSubscription = React.useCallback(async () => { try { if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) { setHkPushStatus("Tarayici Push desteklemiyor"); return; } const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission(); if (perm !== "granted") { setHkPushStatus("Bildirim izni verilmedi"); return; } const reg = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready; const raw = atob(("BNpuC_E3rSeWZJdRS3Ec_MX85cvOaI0yZei4Vfd3gkIbwvBR7I94ijMvQA7DhJxETp_-ofn8Mw7POpWnG6CDDaE" + "=".repeat((4 - "BNpuC_E3rSeWZJdRS3Ec_MX85cvOaI0yZei4Vfd3gkIbwvBR7I94ijMvQA7DhJxETp_-ofn8Mw7POpWnG6CDDaE".length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")); const keyArr = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) keyArr[i] = raw.charCodeAt(i); let sub = await reg.pushManager.getSubscription(); if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyArr }); const subJson = sub.toJSON(); if (!subJson || !subJson.endpoint) return; const docId = "hk_" + btoa(subJson.endpoint).replace(/[^a-zA-Z0-9]/g, "").slice(-36); await setDoc(doc(db, "hk_push_subscriptions", docId), { active: true, role: "HOUSEKEEPING", subscription: subJson, userAgent: navigator.userAgent || "", updatedAt: serverTimestamp() }, { merge: true }); setHkPushStatus("Bildirim Aktif"); } catch (err) { setHkPushStatus("Push Hata: " + (err instanceof Error ? err.message : String(err))); } }, []); React.useEffect(() => { if (currentUserRole === "HOUSEKEEPING") { void registerHkPushSubscription(); } }, [currentUserRole, registerHkPushSubscription]); const [isFieldTasksMode, setIsFieldTasksMode] = React.useState<boolean>(() => {
+  const hkAlertQueue: unknown[] = []; const playHkToneAndVibrate = () => { try { if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate([120, 60, 120]); const AC = (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext; if (AC) { const ctx = new AC(); const osc = ctx.createOscillator(); const gain = ctx.createGain(); osc.connect(gain); gain.connect(ctx.destination); osc.frequency.value = 880; gain.gain.value = 0.05; osc.start(); osc.stop(ctx.currentTime + 0.14); } } catch {} }; const [hkPushStatus, setHkPushStatus] = React.useState<string>(""); const registerHkPushSubscription = React.useCallback(async () => { try { if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) { setHkPushStatus("Tarayici Push desteklemiyor"); return; } const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission(); if (perm !== "granted") { setHkPushStatus("Bildirim izni verilmedi"); return; } const reg = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready; const raw = atob(("BNpuC_E3rSeWZJdRS3Ec_MX85cvOaI0yZei4Vfd3gkIbwvBR7I94ijMvQA7DhJxETp_-ofn8Mw7POpWnG6CDDaE" + "=".repeat((4 - "BNpuC_E3rSeWZJdRS3Ec_MX85cvOaI0yZei4Vfd3gkIbwvBR7I94ijMvQA7DhJxETp_-ofn8Mw7POpWnG6CDDaE".length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")); const keyArr = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) keyArr[i] = raw.charCodeAt(i); let sub = await reg.pushManager.getSubscription(); if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyArr }); const subJson = sub.toJSON(); if (!subJson || !subJson.endpoint) return; const docId = "hk_" + btoa(subJson.endpoint).replace(/[^a-zA-Z0-9]/g, "").slice(-36); await setDoc(doc(db, "hk_push_subscriptions", docId), { active: true, role: "HOUSEKEEPING", subscription: subJson, userAgent: navigator.userAgent || "", updatedAt: serverTimestamp() }, { merge: true }); setHkPushStatus("Bildirim Aktif"); } catch (err) { setHkPushStatus("Push Hata: " + (err instanceof Error ? err.message : String(err))); } }, []); React.useEffect(() => { if (currentUserRole === "HOUSEKEEPING") { void registerHkPushSubscription(); } }, [currentUserRole, registerHkPushSubscription]); const [techPushStatus, setTechPushStatus] = React.useState<string>(""); const registerTechPushSubscription = React.useCallback(async () => { try { if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) { setTechPushStatus("Tarayici Push desteklemiyor"); return; } const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission(); if (perm !== "granted") { setTechPushStatus("Bildirim izni verilmedi"); return; } const reg = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready; const raw = atob(("BNpuC_E3rSeWZJdRS3Ec_MX85cvOaI0yZei4Vfd3gkIbwvBR7I94ijMvQA7DhJxETp_-ofn8Mw7POpWnG6CDDaE" + "=".repeat((4 - "BNpuC_E3rSeWZJdRS3Ec_MX85cvOaI0yZei4Vfd3gkIbwvBR7I94ijMvQA7DhJxETp_-ofn8Mw7POpWnG6CDDaE".length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")); const keyArr = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) keyArr[i] = raw.charCodeAt(i); let sub = await reg.pushManager.getSubscription(); if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyArr }); const subJson = sub.toJSON(); if (!subJson || !subJson.endpoint) return; const docId = "tech_" + btoa(subJson.endpoint).replace(/[^a-zA-Z0-9]/g, "").slice(-36); await setDoc(doc(db, "tech_push_subscriptions", docId), { active: true, role: "TECHNICIAN", subscription: subJson, userAgent: navigator.userAgent || "", updatedAt: serverTimestamp() }, { merge: true }); setTechPushStatus("Bildirim Aktif"); } catch (err) { setTechPushStatus("Push Hata: " + (err instanceof Error ? err.message : String(err))); } }, []); React.useEffect(() => { if (currentUserRole === "TECHNICIAN") { void registerTechPushSubscription(); } }, [currentUserRole, registerTechPushSubscription]); const [isFieldTasksMode, setIsFieldTasksMode] = React.useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     const params = new URLSearchParams(window.location.search);
     if (params.get("view") === "field-tasks") return true;
@@ -1149,6 +1177,9 @@ React.useEffect(() => {
   if (nextRole === "HOUSEKEEPING") {
     setActiveModule("HOUSEKEEPING");
   }
+  if (nextRole === "TECHNICIAN") {
+    setActiveModule("TEKNIK_SERVIS");
+  }
 }} className="bg-slate-800 text-xs font-bold text-slate-100 focus:outline-none cursor-pointer"><option value="MANAGER">ADMIN (Otel Muduru - Tam Yetki)</option><option value="RECEPTION">{USER_ROLES.RECEPTION.label}</option><option value="NIGHT_AUDITOR">{USER_ROLES.NIGHT_AUDITOR.label}</option><option value="HOUSEKEEPING">{USER_ROLES.HOUSEKEEPING.label}</option><option value="TECHNICIAN">{USER_ROLES.TECHNICIAN.label}</option></select>) : (<span className="text-xs font-extrabold text-amber-300">{USER_ROLES[currentUserRole]?.label || currentUserRole}</span>)}
               </div>
             </div>
@@ -1239,6 +1270,7 @@ React.useEffect(() => {
                         RAPORLAR: { label: "RAPORLAR", icon: <FileText className="w-3.5 h-3.5 text-sky-300" /> },
                         TALEPLER: { label: "TALEPLER", icon: <StickyNote className="w-3.5 h-3.5 text-amber-300" />, count: openRequestsTotalCount },
                         HOUSEKEEPING: { label: "HOUSEKEEPING", icon: <ClipboardCheck className="w-3.5 h-3.5 text-emerald-300" />, count: hkActionableCount },
+                        TEKNIK_SERVIS: { label: "TEKNIK SERVIS", icon: <Wrench className="w-3.5 h-3.5 text-sky-300" />, count: openRequestsTotalCount },
                         PROFILES: { label: "PROFILES", icon: <UserSquare2 className="w-3.5 h-3.5 text-emerald-300" /> },
                         GUEST_CRM: { label: "MİSAFİR PROFİLLERİ", icon: <UserSquare2 className="w-3.5 h-3.5 text-sky-300" />, count: moduleCounts.stayGuestProfileCount },
                         LOST_AND_FOUND: { label: "KAYIP EŞYA", icon: <PackageSearch className="w-3.5 h-3.5 text-amber-300" />, count: lostFoundItems.filter((i) => i.status === "FOUND" || i.status === "CONTACTED").length },
@@ -1544,6 +1576,32 @@ React.useEffect(() => {
           />
         )}
 
+        {activeModule === "TEKNIK_SERVIS" && (
+          <div className="flex flex-col gap-3">
+            <div className="bg-slate-900 text-white rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">Teknik Servis Departmani</div>
+                <h2 className="text-base font-extrabold">TEKNIK SERVIS - Acik Ariza &amp; Bakim Talepleri</h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => void registerTechPushSubscription()} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold cursor-pointer">{techPushStatus || "Bildirim Ac"}</button>
+                <button type="button" onClick={() => setActiveModule("TALEPLER")} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold cursor-pointer">Tum Talepler</button>
+                <button type="button" onClick={() => setActiveModule("PREVENTIVE_MAINTENANCE")} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold cursor-pointer">Periyodik Bakim</button>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.length > 0))).map((r: any) => (
+                <div key={String(r.roomNumber || Math.random())} className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="px-2.5 py-0.5 rounded-md bg-sky-100 text-sky-900 font-extrabold text-xs">Oda {r.roomNumber}</span>
+                    <button type="button" onClick={() => setActiveModule("TALEPLER")} className="text-[11px] font-bold text-sky-700 hover:underline cursor-pointer">Talebi Yonet</button>
+                  </div>
+                  <p className="text-xs font-semibold text-slate-800 whitespace-pre-wrap">{String(r.teknik || "").trim() || "Teknik not mevcut"}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {activeModule === "HOUSEKEEPING" && (
           <HkModuleErrorBoundary><HousekeepingDashboard
             rooms={rooms}
