@@ -976,7 +976,7 @@ React.useEffect(() => {
       currentUserRole === "HOUSEKEEPING" &&
       !["HOUSEKEEPING", "RAPORLAR", "TALEPLER", "LOST_AND_FOUND"].includes(activeModule)
     ) {
-      setActiveModule("RAPORLAR");
+      setActiveModule("HOUSEKEEPING");
     }
   }, [currentUserRole, activeModule, setActiveModule]);
 
@@ -1107,7 +1107,7 @@ React.useEffect(() => {
       {/* ÜST GEZİNTİ ÇUBUĞU — TEK BİRLEŞİK SÜRÜKLE-BIRAK ÇUBUĞU */}
       <header className="bg-[var(--pms-header-bg)] text-[var(--pms-header-text)] border-b border-white/10 px-4 lg:px-6 py-3 no-print transition-colors">
       {currentUserRole === 'HOUSEKEEPING' && (
-        <style>{`@media (max-width: 767px) { .hkMobileCleanHeader ~ * .overflow-x-auto > div.flex.flex-wrap, .hkMobileCleanHeader ~ * .pms-desktop-only, .hkMobileCleanHeader ~ * [data-desktop-only='true'] { display: none !important; } .hkMobileCleanHeader ~ * { max-width: 100vw !important; overflow-x: hidden !important; padding-bottom: 5.25rem !important; } }`}</style>
+        <style>{`@media (max-width: 767px) { .hkMobileCleanHeader ~ * .overflow-x-auto .hkMobileCleanHeader ~ * .pms-desktop-only, .hkMobileCleanHeader ~ * [data-desktop-only='true'] { display: none !important; } .hkMobileCleanHeader ~ * { max-width: 100vw !important; overflow-x: hidden !important; padding-bottom: 5.25rem !important; } }`}</style>
       )}
       {currentUserRole === 'HOUSEKEEPING' && (
         <div className="hkMobileCleanHeader md:hidden sticky top-0 z-[9980] bg-slate-900 text-white border-b border-slate-700 px-3 py-2 flex items-center justify-between gap-2">
@@ -1147,7 +1147,7 @@ React.useEffect(() => {
   const nextRole = e.target.value as UserRole;
   setCurrentUserRole(nextRole);
   if (nextRole === "HOUSEKEEPING") {
-    setActiveModule("RAPORLAR");
+    setActiveModule("HOUSEKEEPING");
   }
 }} className="bg-slate-800 text-xs font-bold text-slate-100 focus:outline-none cursor-pointer"><option value="MANAGER">ADMIN (Otel Muduru - Tam Yetki)</option><option value="RECEPTION">{USER_ROLES.RECEPTION.label}</option><option value="NIGHT_AUDITOR">{USER_ROLES.NIGHT_AUDITOR.label}</option><option value="HOUSEKEEPING">{USER_ROLES.HOUSEKEEPING.label}</option><option value="TECHNICIAN">{USER_ROLES.TECHNICIAN.label}</option></select>) : (<span className="text-xs font-extrabold text-amber-300">{USER_ROLES[currentUserRole]?.label || currentUserRole}</span>)}
               </div>
@@ -1545,7 +1545,7 @@ React.useEffect(() => {
         )}
 
         {activeModule === "HOUSEKEEPING" && (
-          <HousekeepingDashboard
+          <HkModuleErrorBoundary><HousekeepingDashboard
             rooms={rooms}
             reservations={resolvedReservations}
             categories={categories}
@@ -1565,7 +1565,7 @@ React.useEffect(() => {
             }}
             onOpenStatusHistory={(rmNo) => setHistoryPanelRoomNumber(rmNo)}
             onNavigateToRack={() => handleModuleChange("INHOUSE_RACK")}
-          />
+          /></HkModuleErrorBoundary>
         )}
         {activeModule === "GUEST_CRM" && (
           <div className="space-y-3">
@@ -2128,6 +2128,8 @@ React.useEffect(() => {
     </div>
   );
 }
+
+class HkModuleErrorBoundary extends React.Component<{children:React.ReactNode},{error:string|null}>{constructor(props:{children:React.ReactNode}){super(props);this.state={error:null};}static getDerivedStateFromError(err:unknown){return{error:err instanceof Error?err.message:String(err)};}render(){if(this.state.error){return <div className="p-4 rounded-xl border border-rose-300 bg-rose-50 text-rose-900 text-xs font-semibold">HK Modulu yuklenirken hata olustu: {this.state.error}</div>;}return this.props.children;}}
 
 export default function DecamondoBosphorusPmsApp() {
   return (
