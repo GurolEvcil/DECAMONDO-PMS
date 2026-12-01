@@ -776,6 +776,14 @@ export function getLocalTodayISO() {
 function DecamondoBosphorusPmsInner() {
   const ctx = useDecamondoPmsController();
   const [profilesSubTab, setProfilesSubTab] = React.useState<"PRF" | "CRM">("PRF");
+  React.useEffect(() => {
+    if (
+      currentUserRole === "HOUSEKEEPING" &&
+      !["HOUSEKEEPING","RAPORLAR","TALEPLER","LOST_AND_FOUND"].includes(activeModule)
+    ) {
+      setActiveModule("RAPORLAR");
+    }
+  }, [currentUserRole, activeModule, setActiveModule]);
   const {
     activeInhouseRoomRequests,
     activeModule,
@@ -1116,7 +1124,13 @@ function DecamondoBosphorusPmsInner() {
               </div>
               <div className="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-md px-2 py-1">
                 <UserCog className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                {isPrimaryAdmin ? (<select value={currentUserRole} onChange={(e) => setCurrentUserRole(e.target.value as UserRole)} className="bg-slate-800 text-xs font-bold text-slate-100 focus:outline-none cursor-pointer"><option value="MANAGER">ADMIN (Otel Muduru - Tam Yetki)</option><option value="RECEPTION">{USER_ROLES.RECEPTION.label}</option><option value="NIGHT_AUDITOR">{USER_ROLES.NIGHT_AUDITOR.label}</option><option value="HOUSEKEEPING">{USER_ROLES.HOUSEKEEPING.label}</option><option value="TECHNICIAN">{USER_ROLES.TECHNICIAN.label}</option></select>) : (<span className="text-xs font-extrabold text-amber-300">{USER_ROLES[currentUserRole]?.label || currentUserRole}</span>)}
+                {isPrimaryAdmin ? (<select value={currentUserRole} onChange={(e) => {
+  const nextRole = e.target.value as UserRole;
+  setCurrentUserRole(nextRole);
+  if (nextRole === "HOUSEKEEPING") {
+    setActiveModule("RAPORLAR");
+  }
+}} className="bg-slate-800 text-xs font-bold text-slate-100 focus:outline-none cursor-pointer"><option value="MANAGER">ADMIN (Otel Muduru - Tam Yetki)</option><option value="RECEPTION">{USER_ROLES.RECEPTION.label}</option><option value="NIGHT_AUDITOR">{USER_ROLES.NIGHT_AUDITOR.label}</option><option value="HOUSEKEEPING">{USER_ROLES.HOUSEKEEPING.label}</option><option value="TECHNICIAN">{USER_ROLES.TECHNICIAN.label}</option></select>) : (<span className="text-xs font-extrabold text-amber-300">{USER_ROLES[currentUserRole]?.label || currentUserRole}</span>)}
               </div>
             </div>
           </div>
