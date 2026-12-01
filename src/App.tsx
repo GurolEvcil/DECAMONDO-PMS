@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import MobileFieldTasksView from "./components/MobileFieldTasksView";
 import {
   collection,
@@ -775,7 +775,7 @@ export function getLocalTodayISO() {
 
 function DecamondoBosphorusPmsInner() {
   const ctx = useDecamondoPmsController();
-  const [profilesSubTab, setProfilesSubTab] = useState<"PRF" | "CRM">("PRF");
+  const [profilesSubTab, setProfilesSubTab] = React.useState<"PRF" | "CRM">("PRF");
   const {
     activeInhouseRoomRequests,
     activeModule,
