@@ -776,14 +776,6 @@ export function getLocalTodayISO() {
 function DecamondoBosphorusPmsInner() {
   const ctx = useDecamondoPmsController();
   const [profilesSubTab, setProfilesSubTab] = React.useState<"PRF" | "CRM">("PRF");
-  React.useEffect(() => {
-    if (
-      currentUserRole === "HOUSEKEEPING" &&
-      !["HOUSEKEEPING","RAPORLAR","TALEPLER","LOST_AND_FOUND"].includes(activeModule)
-    ) {
-      setActiveModule("RAPORLAR");
-    }
-  }, [currentUserRole, activeModule, setActiveModule]);
   const {
     activeInhouseRoomRequests,
     activeModule,
@@ -978,6 +970,15 @@ function DecamondoBosphorusPmsInner() {
     waQueueStats,
     waSettings
   } = ctx;
+
+React.useEffect(() => {
+    if (
+      currentUserRole === "HOUSEKEEPING" &&
+      !["HOUSEKEEPING", "RAPORLAR", "TALEPLER", "LOST_AND_FOUND"].includes(activeModule)
+    ) {
+      setActiveModule("RAPORLAR");
+    }
+  }, [currentUserRole, activeModule, setActiveModule]);
 
   const [isFieldTasksMode, setIsFieldTasksMode] = React.useState<boolean>(() => {
     if (typeof window === "undefined") return false;
