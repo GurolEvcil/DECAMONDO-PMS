@@ -1,4 +1,4 @@
-const CACHE_NAME = "decamondo-pwa-v1";
+const CACHE_NAME = "decamondo-pwa-v2";
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/icon-192.png",
@@ -35,4 +35,59 @@ self.addEventListener("fetch", (event) => {
       caches.match(event.request).then((cached) => cached || fetch(event.request))
     );
   }
+});
+
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "DeCamondo HK Uyarisi",
+    body: "Yeni Check-In / Check-Out veya HK talebi olustu.",
+    tag: "decamondo-hk-alert",
+    module: "HOUSEKEEPING"
+  };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      const nested = parsed && parsed.notification ? parsed.notification : {};
+      const dataObj = parsed && parsed.data ? parsed.data : {};
+      payload = {
+        title: parsed.title || nested.title || dataObj.title || payload.title,
+        body: parsed.body || nested.body || dataObj.body || payload.body,
+        tag: parsed.tag || dataObj.tag || ("hk-" + Date.now()),
+        module: parsed.module || dataObj.module || (String(parsed.body || nested.body || "").toLowerCase().includes("talep") ? "TALEPLER" : "HOUSEKEEPING")
+      };
+    } catch {
+      const txt = event.data.text();
+      if (txt) payload.body = txt;
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: payload.tag,
+      renotify: true,
+      vibrate: [220, 90, 220, 90, 340],
+      data: { module: payload.module }
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetModule = (event.notification && event.notification.data && event.notification.data.module) || "HOUSEKEEPING";
+  const targetUrl = "/?module=" + encodeURIComponent(targetModule);
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ("focus" in client) {
+          client.postMessage({ type: "HK_OPEN_MODULE", module: targetModule });
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl);
+      }
+    })
+  );
 });

@@ -1106,6 +1106,24 @@ React.useEffect(() => {
       )}
       {/* ÜST GEZİNTİ ÇUBUĞU — TEK BİRLEŞİK SÜRÜKLE-BIRAK ÇUBUĞU */}
       <header className="bg-[var(--pms-header-bg)] text-[var(--pms-header-text)] border-b border-white/10 px-4 lg:px-6 py-3 no-print transition-colors">
+      {currentUserRole === 'HOUSEKEEPING' && (
+        <style>{`@media (max-width: 767px) { .hkMobileCleanHeader ~ * .overflow-x-auto > div.flex.flex-wrap, .hkMobileCleanHeader ~ * .pms-desktop-only, .hkMobileCleanHeader ~ * [data-desktop-only='true'] { display: none !important; } .hkMobileCleanHeader ~ * { max-width: 100vw !important; overflow-x: hidden !important; padding-bottom: 5.25rem !important; } }`}</style>
+      )}
+      {currentUserRole === 'HOUSEKEEPING' && (
+        <div className="hkMobileCleanHeader md:hidden sticky top-0 z-[9980] bg-slate-900 text-white border-b border-slate-700 px-3 py-2 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 leading-none">Housekeeping Departmani</div>
+            <div className="text-sm font-extrabold truncate leading-tight mt-0.5">{activeModule === 'HOUSEKEEPING' ? 'HK Odalar' : activeModule === 'LOST_AND_FOUND' ? 'Kayip Esya' : activeModule}</div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {hkAlertQueue.length > 0 && (
+              <span className="px-2 py-1 rounded-md bg-amber-500 text-slate-950 font-black text-[11px]">{hkAlertQueue.length} Uyari</span>
+            )}
+            <button type="button" onClick={() => playHkToneAndVibrate()} className="px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-600 text-slate-100 font-bold text-[11px] cursor-pointer">Ses Test</button>
+          </div>
+        </div>
+      )}
+
         <div className="w-full max-w-none mx-auto flex flex-col gap-3">
           {/* Üst Satır: Marka ve Sistem Bilgileri */}
           <div className="flex flex-wrap items-center justify-between gap-4">
