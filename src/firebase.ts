@@ -15,18 +15,10 @@ import {
   getDocFromServer,
 } from "firebase/firestore";
 import { getDatabase } from "firebase/database";
-import firebaseConfig from "../firebase-applet-config.json";
+const firebaseConfig = { apiKey: "AIzaSyAPKvJmSONDaYWp1rIRZnDiGYE6VLykykg", authDomain: "stayflow-pms-9add4.firebaseapp.com", databaseURL: "https://stayflow-pms-9add4-default-rtdb.firebaseio.com", projectId: "stayflow-pms-9add4", storageBucket: "stayflow-pms-9add4.firebasestorage.app", messagingSenderId: "1066763054980", appId: "1:1066763054980:web:8038bfbac0484c15b637d1", measurementId: "G-SH25D830DZ" };
 
 const app = initializeApp(firebaseConfig);
-export const db = initializeFirestore(
-  app,
-  {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager(),
-    }),
-  },
-  firebaseConfig.firestoreDatabaseId
-);
+export const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 export const rtdb = getDatabase(app, "https://stayflow-pms-9add4-default-rtdb.firebaseio.com");
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
