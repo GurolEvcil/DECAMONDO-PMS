@@ -1,0 +1,1 @@
+            return { code, name, forexBuying: Number(b.toFixed(4)), forexSelling: Number((sl  ? sl : b).toFixed(4)) };

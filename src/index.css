@@ -72,3 +72,41 @@
     display: none !important;
   }
 }
+
+html.field-mobile-mode, body.field-mobile-mode, body.field-mobile-mode #root { max-width: 100vw; overflow-x: hidden; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+
+/* FIELD_MOBILE_DYNAMIC_FIT */
+@media (max-width: 768px) {
+  body.field-mobile-mode, body.field-mobile-mode #root, body.field-mobile-mode main, body.field-mobile-mode header {
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+  }
+  body.field-mobile-mode main > div, body.field-mobile-mode main section {
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  body.field-mobile-mode input, body.field-mobile-mode select, body.field-mobile-mode textarea {
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+}
+
+/* ANDROID_APP_SCALE_ONLY_FIELD */
+@media (max-width: 900px) {
+  html.field-mobile-mode { font-size: 18px !important; }
+  body.field-mobile-mode .grid { grid-template-columns: minmax(0, 1fr) !important; }
+  body.field-mobile-mode table { display: block !important; width: 100% !important; overflow-x: auto !important; font-size: 14px !important; }
+  body.field-mobile-mode input, body.field-mobile-mode select, body.field-mobile-mode textarea { font-size: 16px !important; min-height: 46px !important; }
+  body.field-mobile-mode main button { min-height: 44px !important; font-size: 14px !important; padding-top: 10px !important; padding-bottom: 10px !important; }
+}
+
+/* DESKTOP_3CM_MARGIN_NON_FIELD */
+@media (min-width: 1024px) {
+  body:not(.field-mobile-mode) #root {
+    padding-left: 3cm !important;
+    padding-right: 3cm !important;
+    box-sizing: border-box !important;
+  }
+}

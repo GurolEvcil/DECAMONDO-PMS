@@ -1,3 +1,4 @@
+import { TcmbRatesWidget } from "./TcmbRatesWidget";
 "use client";
 
 import { useMemo } from "react";

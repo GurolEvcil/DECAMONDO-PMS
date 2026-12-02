@@ -1132,7 +1132,7 @@ React.useEffect(() => {
         <div key={moduleProgressKey} className="absolute top-0 left-0 h-[2px] bg-[var(--pms-accent)] z-[200] animate-pms-progress pointer-events-none" />
       )}
       {/* ÜST GEZİNTİ ÇUBUĞU — TEK BİRLEŞİK SÜRÜKLE-BIRAK ÇUBUĞU */}
-      <header className="bg-[var(--pms-header-bg)] text-[var(--pms-header-text)] border-b border-white/10 px-4 lg:px-6 py-3 no-print transition-colors">
+      {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={setActiveModule} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<header className="bg-[var(--pms-header-bg)] text-[var(--pms-header-text)] border-b border-white/10 px-4 lg:px-6 py-3 no-print transition-colors">
       {currentUserRole === 'HOUSEKEEPING' && (
         <style>{`@media (max-width: 767px) { .hkMobileCleanHeader ~ * .overflow-x-auto .hkMobileCleanHeader ~ * .pms-desktop-only, .hkMobileCleanHeader ~ * [data-desktop-only='true'] { display: none !important; } .hkMobileCleanHeader ~ * { max-width: 100vw !important; overflow-x: hidden !important; padding-bottom: 5.25rem !important; } }`}</style>
       )}
@@ -1168,7 +1168,7 @@ React.useEffect(() => {
                 <span className="text-slate-500">·</span>
                 <span className="font-mono text-slate-400">20 Oda / 4 Kat</span>
               </div>
-              {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={setActiveModule} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={handleLogout} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<><div className="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-md px-2 py-1">
+              {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={setActiveModule} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<><div className="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-md px-2 py-1">
                 <UserCog className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 {isPrimaryAdmin ? (<select value={currentUserRole} onChange={(e) => {
   const nextRole = e.target.value as UserRole;
@@ -1405,7 +1405,7 @@ React.useEffect(() => {
             })}
           </div>
         </div>
-      </header>
+      </header>)}
 
       {/* İSTEĞE BAĞLI EK ÖZET & HOUSEKEEPING PANELİ */}
       {showExtraModules && (

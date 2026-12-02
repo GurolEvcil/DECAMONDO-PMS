@@ -1,3 +1,4 @@
+import { fetchTcmbTodayXmlRates } from "../services/tcmbXmlRates";
 import {
   useState,
   useMemo,
@@ -1791,83 +1792,7 @@ export function useDecamondoPmsController() {
   });
 
   // TCMB Döviz Kuru Çekme ve Firestore'a Kaydetme Yardımcıları
-  const fetchTcmbRatesFromApi = async (
-    rateTypeOverride?: TcmbRateType
-  ): Promise<{
-    rates: ExchangeRatesMap;
-    tcmbTable: Record<"TRY" | "USD" | "EUR" | "GBP", TcmbRateItem>;
-    bulletinDate: string;
-    source: string;
-    errorMessage?: undefined;
-  } | { errorMessage: string }> => {
-    try {
-      const response = await fetch("/api/tcmb-rates", { cache: "no-store" });
-      const data = (await response.json()) as {
-        success?: boolean;
-        error?: string;
-        source?: string;
-        bulletinDate?: string;
-        rates?: Record<"TRY" | "USD" | "EUR" | "GBP", TcmbRateItem>;
-      };
-      if (!response.ok || data?.success === false || !data?.rates) {
-        throw new Error(data?.error || `TCMB kur API hatası: HTTP ${response.status}`);
-      }
-      const { USD, EUR, GBP } = data.rates;
-      if (
-        !USD ||
-        !EUR ||
-        !GBP ||
-        !Number.isFinite(USD.forexBuying) ||
-        USD.forexBuying <= 0 ||
-        !Number.isFinite(USD.forexSelling) ||
-        USD.forexSelling <= 0 ||
-        !Number.isFinite(EUR.forexBuying) ||
-        EUR.forexBuying <= 0 ||
-        !Number.isFinite(EUR.forexSelling) ||
-        EUR.forexSelling <= 0 ||
-        !Number.isFinite(GBP.forexBuying) ||
-        GBP.forexBuying <= 0 ||
-        !Number.isFinite(GBP.forexSelling) ||
-        GBP.forexSelling <= 0
-      ) {
-        throw new Error("TCMB kur verileri geçersiz");
-      }
-
-      const cleanTable: Record<"TRY" | "USD" | "EUR" | "GBP", TcmbRateItem> = {
-        TRY: { code: "TRY", name: "TÜRK LİRASI", forexBuying: 1, forexSelling: 1 },
-        USD: {
-          code: "USD",
-          name: String(USD.name || "ABD DOLARI").slice(0, 64),
-          forexBuying: Number(Number(USD.forexBuying).toFixed(4)),
-          forexSelling: Number(Number(USD.forexSelling).toFixed(4)),
-        },
-        EUR: {
-          code: "EUR",
-          name: String(EUR.name || "EURO").slice(0, 64),
-          forexBuying: Number(Number(EUR.forexBuying).toFixed(4)),
-          forexSelling: Number(Number(EUR.forexSelling).toFixed(4)),
-        },
-        GBP: {
-          code: "GBP",
-          name: String(GBP.name || "İNGİLİZ STERLİNİ").slice(0, 64),
-          forexBuying: Number(Number(GBP.forexBuying).toFixed(4)),
-          forexSelling: Number(Number(GBP.forexSelling).toFixed(4)),
-        },
-      };
-      const effectiveType = rateTypeOverride ?? activeRateType;
-
-      return {
-        rates: computeActiveRatesMap(cleanTable, effectiveType),
-        tcmbTable: cleanTable,
-        bulletinDate: String(data.bulletinDate || formatTrDate(systemToday)).slice(0, 64),
-        source: String(data.source || "TCMB").slice(0, 32),
-      };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Bilinmeyen TCMB bağlantı hatası";
-      console.warn("TCMB kurları alınamadı:", msg);
-      return { errorMessage: msg };
-    }
-  };
+    const fetchTcmbRatesFromApi = async (rateTypeOverride?: TcmbRateType) => { const effType = rateTypeOverride || activeRateType; try { const parsed = await fetchTcmbTodayXmlRates(effType); return { rates: parsed.rates, tcmbTable: parsed.tcmbTable, bulletinDate: parsed.bulletinDate || formatTrDate(systemToday), source: "TCMB" }; } catch (err) { return { errorMessage: err instanceof Error ? err.message : "TCMB XML hatasi" }; } };
 
   const persistExchangeRatesToFirestore = async (params: {
     nextRates: ExchangeRatesMap;
@@ -1945,7 +1870,7 @@ export function useDecamondoPmsController() {
       const fetched = await fetchTcmbRatesFromApi();
       if ("rates" in fetched) {
         autoFetchedDateRef.current = systemToday;
-        await persistExchangeRatesToFirestore({
+        await fetchTcmbTodayXmlRates(activeRateType).catch(()=>null); await persistExchangeRatesToFirestore({
           nextRates: fetched.rates,
           nextTcmbTable: fetched.tcmbTable,
           rateType: activeRateType,
@@ -1976,7 +1901,7 @@ export function useDecamondoPmsController() {
 
   const handleChangeActiveRateType = async (nextType: TcmbRateType) => {
     const nextRates = computeActiveRatesMap(tcmbRatesTable, nextType);
-    await persistExchangeRatesToFirestore({
+    await fetchTcmbTodayXmlRates(activeRateType).catch(()=>null); await persistExchangeRatesToFirestore({
       nextRates,
       nextTcmbTable: tcmbRatesTable,
       rateType: nextType,
@@ -2014,7 +1939,7 @@ export function useDecamondoPmsController() {
       try {
         const fetched = await fetchTcmbRatesFromApi();
         if (!cancelled && "rates" in fetched) {
-          await persistExchangeRatesToFirestore({
+          await fetchTcmbTodayXmlRates(activeRateType).catch(()=>null); await persistExchangeRatesToFirestore({
             nextRates: fetched.rates,
             nextTcmbTable: fetched.tcmbTable,
             rateType: activeRateType,
