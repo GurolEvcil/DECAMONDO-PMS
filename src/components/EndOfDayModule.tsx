@@ -397,7 +397,7 @@ export default function EndOfDayModule({
           0. GERİ AL (ROLLBACK) ONAY MODALI (iFrame uyumlu)
          ==================================================================== */}
       {showRollbackConfirm && latestClosedReport && onRollbackEndOfDay && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[1px] flex items-start justify-center pt-10 p-4 overflow-y-auto">
           <div className="bg-white border border-amber-300 rounded-lg shadow-xl max-w-md w-full p-5 flex flex-col gap-4">
             <div className="flex items-start gap-3">
               <div className="p-2 rounded-full bg-amber-100 text-amber-700 shrink-0">
@@ -519,7 +519,10 @@ export default function EndOfDayModule({
             <button
               type="button"
               disabled={isRollingBackEod || isClosingDay}
-              onClick={() => setShowRollbackConfirm(true)}
+              onClick={() => {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                setShowRollbackConfirm(true);
+              }}
               className="flex items-center gap-2 px-4 py-2.5 rounded-[var(--pms-radius)] bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-extrabold text-xs tracking-wide shadow-sm cursor-pointer transition"
             >
               {isRollingBackEod ? (

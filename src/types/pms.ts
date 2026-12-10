@@ -1,4 +1,4 @@
-export type GuestVipTier = "STANDARD" | "VIP" | "VVIP" | "BLACKLIST";
+export type GuestVipTier = "STANDARD" | "VIP" | "VVIP";
 
 export interface GuestProfile {
   id: string;
@@ -14,7 +14,6 @@ export interface GuestProfile {
   preferredFloor: string;
   pillowPreference: string;
   allergiesOrNotes: string;
-  blacklistReason: string;
   updatedAtMs: number;
 }
 
@@ -159,13 +158,27 @@ export interface AuditLogEntry {
   createdAtMs: number;
 }
 
+export interface ShiftNoteItem {
+  id: string;
+  roomNumber: string;
+  guestName: string;
+  note: string;
+  completed: boolean;
+  archivedAtDate?: string;
+  createdDate: string;
+  createdAt: string;
+  createdBy: string;
+  completedAt?: string;
+  completedBy?: string;
+  createdAtMs: number;
+}
+
 export interface RolePermissionMatrix {
   canUnlockRooms: boolean;
   canEditFolioPrices: boolean;
   canApplyCompOrDiscount: boolean;
   canRunEndOfDay: boolean;
   canVoidFolioPost: boolean;
-  canOverrideBlacklist: boolean;
   canManageRatesAndSettings: boolean;
 }
 
@@ -174,7 +187,8 @@ export type ExtendedUserRole =
   | "RECEPTION"
   | "HOUSEKEEPING"
   | "TECHNICIAN"
-  | "NIGHT_AUDITOR";
+  | "NIGHT_AUDITOR"
+  | "REZERVASYON";
 
 export type RolePermissionsMap = Record<ExtendedUserRole, RolePermissionMatrix>;
 
@@ -185,7 +199,6 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     canApplyCompOrDiscount: true,
     canRunEndOfDay: true,
     canVoidFolioPost: true,
-    canOverrideBlacklist: true,
     canManageRatesAndSettings: true,
   },
   RECEPTION: {
@@ -194,7 +207,6 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     canApplyCompOrDiscount: false,
     canRunEndOfDay: true,
     canVoidFolioPost: false,
-    canOverrideBlacklist: false,
     canManageRatesAndSettings: false,
   },
   NIGHT_AUDITOR: {
@@ -203,7 +215,6 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     canApplyCompOrDiscount: false,
     canRunEndOfDay: true,
     canVoidFolioPost: true,
-    canOverrideBlacklist: false,
     canManageRatesAndSettings: false,
   },
   HOUSEKEEPING: {
@@ -212,7 +223,6 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     canApplyCompOrDiscount: false,
     canRunEndOfDay: false,
     canVoidFolioPost: false,
-    canOverrideBlacklist: false,
     canManageRatesAndSettings: false,
   },
   TECHNICIAN: {
@@ -221,8 +231,15 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     canApplyCompOrDiscount: false,
     canRunEndOfDay: false,
     canVoidFolioPost: false,
-    canOverrideBlacklist: false,
     canManageRatesAndSettings: false,
+  },
+  REZERVASYON: {
+    canUnlockRooms: true,
+    canEditFolioPrices: true,
+    canApplyCompOrDiscount: true,
+    canRunEndOfDay: true,
+    canVoidFolioPost: true,
+    canManageRatesAndSettings: true,
   },
 };
 
@@ -425,7 +442,7 @@ export interface StayGuestProfileRow {
   resCode: string;
   roomNumber: string | null;
   categoryId: string;
-  lifecycle: "INHOUSE" | "CHECKED_OUT" | "PAST";
+  lifecycle: "CONFIRMED" | "INHOUSE" | "CHECKED_OUT" | "PAST";
   statusBucket: "INHOUSE" | "CHECKED_OUT";
   checkIn: string;
   checkOut: string;
@@ -459,15 +476,20 @@ export function extractStayGuestProfileRows<
   const rows: StayGuestProfileRow[] = [];
 
   for (const res of reservations) {
+    if (res.id.startsWith("DUMMY-")) continue;
     if (
+      res.lifecycle !== "CONFIRMED" &&
       res.lifecycle !== "INHOUSE" &&
       res.lifecycle !== "CHECKED_OUT" &&
       res.lifecycle !== "PAST"
     ) {
       continue;
     }
+    if (res.lifecycle === "INHOUSE" && !(res.roomNumber && res.roomNumber.trim())) {
+      continue;
+    }
 
-    const typedLifecycle = res.lifecycle as "INHOUSE" | "CHECKED_OUT" | "PAST";
+    const typedLifecycle = res.lifecycle as "CONFIRMED" | "INHOUSE" | "CHECKED_OUT" | "PAST";
     const statusBucket: "INHOUSE" | "CHECKED_OUT" =
       typedLifecycle === "INHOUSE" ? "INHOUSE" : "CHECKED_OUT";
     const savedGuests = Array.isArray(res.guests) ? res.guests : [];

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { ClipboardList, Printer, Building2, Coins, Save } from "lucide-react";
+import { ClipboardList, Printer, Building2, Coins, Save, StickyNote } from "lucide-react";
 import type { HotelRoom, Reservation, RoomCategory, UserRole } from "../App";
-import type { ShiftReconciliationRecord } from "../types/pms";
+import type { ShiftNoteItem, ShiftReconciliationRecord } from "../types/pms";
 
 export interface ShiftHandoverModuleProps {
   systemToday: string;
@@ -16,6 +16,9 @@ export interface ShiftHandoverModuleProps {
   onSaveReconciliation?: (
     rec: Omit<ShiftReconciliationRecord, "createdAtMs">
   ) => Promise<void>;
+  shiftNotesList?: ShiftNoteItem[];
+  onAddShiftNote?: (roomNumber: string, note: string) => Promise<void>;
+  onToggleShiftNoteCompleted?: (noteId: string, completed: boolean) => Promise<void>;
 }
 
 export default function ShiftHandoverModule({
@@ -29,7 +32,31 @@ export default function ShiftHandoverModule({
   formatTrDate,
   reconciliations = [],
   onSaveReconciliation,
+  shiftNotesList = [],
+  onAddShiftNote,
+  onToggleShiftNoteCompleted,
 }: ShiftHandoverModuleProps) {
+  const [noteRoomInput, setNoteRoomInput] = useState("");
+  const [noteTextInput, setNoteTextInput] = useState("");
+  const [isSavingNote, setIsSavingNote] = useState(false);
+
+  const activeShiftNotes = useMemo(
+    () => shiftNotesList.filter((n) => !n.archivedAtDate),
+    [shiftNotesList]
+  );
+
+  const handleSubmitNewNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAddShiftNote || isSavingNote || !noteTextInput.trim()) return;
+    setIsSavingNote(true);
+    try {
+      await onAddShiftNote(noteRoomInput, noteTextInput);
+      setNoteRoomInput("");
+      setNoteTextInput("");
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
   const [shiftNotes, setShiftNotes] = useState<string>(
     "1. Sabah vardiyası sorunsuz devralındı.\n2. Kahvaltı salonu operasyonu tamamlandı.\n3. Bekleyen teknik arızalar housekeeping ve teknik ekibe iletildi."
   );
@@ -174,6 +201,121 @@ export default function ShiftHandoverModule({
           <Printer className="w-4 h-4" />
           <span>YAZDIR / PDF OLARAK KAYDET</span>
         </button>
+      </div>
+
+      {/* İLK GÖRÜLECEK KISIM: NOTLAR (EXCEL BENZERİ TABLO FORMATI) */}
+      <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-300 shadow-xs overflow-hidden">
+        <div className="px-4 py-2.5 bg-slate-100 border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <StickyNote className="w-4 h-4 text-amber-600" />
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-900">
+              NOTLAR ({activeShiftNotes.filter((n) => !n.completed).length} Aktif / {activeShiftNotes.length} Toplam)
+            </h2>
+          </div>
+          <span className="text-[11px] text-slate-500">
+            Tamamlanan notlar End of Day yapıldığında arşive taşınır.
+          </span>
+        </div>
+
+        {/* Excel Tablo Üst Giriş Başlığı: ODA NO + NOT + OK */}
+        <form
+          onSubmit={(e) => void handleSubmitNewNote(e)}
+          className="p-2.5 bg-sky-50/60 border-b border-slate-300 flex flex-wrap items-center gap-2 no-print"
+        >
+          <div className="flex items-center gap-1.5">
+            <label htmlFor="shift-note-room" className="text-[11px] font-extrabold text-slate-700 whitespace-nowrap">
+              ODA NO:
+            </label>
+            <input
+              id="shift-note-room"
+              type="text"
+              value={noteRoomInput}
+              onChange={(e) => setNoteRoomInput(e.target.value)}
+              placeholder="Örn: 4101"
+              className="w-24 px-2 py-1.5 text-xs font-mono font-bold bg-white border border-slate-300 rounded-none focus:outline-none focus:border-sky-600"
+            />
+          </div>
+
+          <input
+            type="text"
+            value={noteTextInput}
+            onChange={(e) => setNoteTextInput(e.target.value)}
+            placeholder="Gün içi personel notunu buraya yazın..."
+            className="flex-1 min-w-[220px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-none focus:outline-none focus:border-sky-600"
+          />
+
+          <button
+            type="submit"
+            disabled={isSavingNote || !noteTextInput.trim()}
+            className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-none border border-emerald-700 cursor-pointer"
+          >
+            {isSavingNote ? "..." : "OK"}
+          </button>
+        </form>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-200/80 text-slate-700 text-[11px] font-extrabold uppercase">
+                <th className="border border-slate-300 px-3 py-2 w-24">ODA NO</th>
+                <th className="border border-slate-300 px-3 py-2 w-48">MİSAFİR İSMİ</th>
+                <th className="border border-slate-300 px-3 py-2">ALINAN NOT</th>
+                <th className="border border-slate-300 px-3 py-2 w-40">EKLEYEN / SAAT</th>
+                <th className="border border-slate-300 px-3 py-2 w-32 text-center">TAMAMLANDI</th>
+              </tr>
+            </thead>
+            <tbody>
+              {activeShiftNotes.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="border border-slate-300 px-3 py-5 text-center text-slate-400 italic">
+                    Henüz aktif vardiya notu bulunmuyor.
+                  </td>
+                </tr>
+              ) : (
+                activeShiftNotes.map((item) => (
+                  <tr
+                    key={item.id}
+                    className={
+                      item.completed
+                        ? "bg-slate-100 text-slate-400 opacity-65"
+                        : "bg-white text-slate-900 hover:bg-amber-50/40"
+                    }
+                  >
+                    <td className={`border border-slate-300 px-3 py-2 font-mono font-extrabold whitespace-nowrap ${item.completed ? "line-through" : ""}`}>
+                      {item.roomNumber}
+                    </td>
+                    <td className={`border border-slate-300 px-3 py-2 font-semibold whitespace-nowrap ${item.completed ? "line-through" : ""}`}>
+                      {item.guestName || "—"}
+                    </td>
+                    <td className={`border border-slate-300 px-3 py-2 ${item.completed ? "line-through" : ""}`}>
+                      {item.note}
+                    </td>
+                    <td className="border border-slate-300 px-3 py-2 text-[10px] font-mono whitespace-nowrap">
+                      {item.createdBy} · {item.createdAt}
+                    </td>
+                    <td className="border border-slate-300 px-3 py-2 text-center">
+                      <label className="inline-flex items-center justify-center gap-1.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={item.completed}
+                          onChange={(e) => {
+                            if (onToggleShiftNoteCompleted) {
+                              void onToggleShiftNoteCompleted(item.id, e.target.checked);
+                            }
+                          }}
+                          className="w-4 h-4 rounded border-slate-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                        />
+                        <span className="text-[10px] font-extrabold tracking-wide">
+                          TAMAMLANDI
+                        </span>
+                      </label>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* İnteraktif Vardiya Kasa Mutabakatı & Devir Notu Düzenleyici (Yazdırmada gizli) */}

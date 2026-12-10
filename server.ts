@@ -2,6 +2,7 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import "dotenv/config";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -139,6 +140,130 @@ async function startServer() {
         success: false,
         error: message,
         source: "TCMB_UNAVAILABLE",
+      });
+    }
+  });
+
+  app.post("/api/ai-assistant", async (req, res) => {
+    const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
+    if (!apiKey) {
+      res.status(503).json({
+        success: false,
+        error:
+          "GEMINI_API_KEY tanımlı değil. Lütfen .env ve functions/.env dosyalarına GEMINI_API_KEY ekleyin.",
+      });
+      return;
+    }
+
+    const {
+      message,
+      systemToday = "",
+      catalog = [],
+      inhouseRooms = [],
+      allReservations = [],
+      roomRack = [],
+      crmProfiles = [],
+      lostAndFound = [],
+      roomRequests = {},
+      maintenanceTasks = [],
+      roomChangeLogs = [],
+    } = (req.body || {}) as {
+      message?: string;
+      systemToday?: string;
+      catalog?: Array<{ id: string; name: string; category: string; eurPrice: number }>;
+      inhouseRooms?: Array<{ roomNumber: string; guestName: string; resCode: string }>;
+      allReservations?: unknown[];
+      roomRack?: unknown[];
+      crmProfiles?: unknown[];
+      lostAndFound?: unknown[];
+      roomRequests?: unknown;
+      maintenanceTasks?: unknown[];
+      roomChangeLogs?: unknown[];
+    };
+
+    if (!message || !String(message).trim()) {
+      res.status(400).json({ success: false, error: "Mesaj boş olamaz." });
+      return;
+    }
+
+    const systemInstruction = [
+      "Sen DeCamondo Bosphorus Hotel PMS için çalışan tam kapsamlı otel operasyon yapay zeka asistanısın.",
+      "İki temel görevin vardır:",
+      "A) SORGU & BİLGİLENDİRME: Kullanıcı oteldeki herhangi bir rezervasyon (CONFIRMED, INHOUSE, CHECKED_OUT, PAST arşiv, CANCELLED, NO_SHOW dahil), misafir, bakiye/ödeme durumu veya oda rack durumu (BOŞ & TEMİZ, BOŞ & KİRLİ, INHOUSE, DUE OUT, OUT OF ORDER, CLOSED TO SALES, kilitli odalar) hakkında soru sorarsa aşağıdaki canlı PMS verilerini tarayıp net, doğru, maddeli Türkçe yanıt ver ve actions dizisini boş [] döndür.",
+      "B) FOLYO İŞLEMİ: Kullanıcı aktif bir INHOUSE odaya POS / Minibar / özel harcama eklemek isterse (örn. '4402 ye 1 kola ekle'), Misafir Alt Folyosuna işlenecek kalemleri actions dizisinde döndür.",
+      "SADECE geçerli JSON döndür. Şema:",
+      "{",
+      '  "reply": "Kullanıcıya net Türkçe yanıt",',
+      '  "actions": [',
+      "    {",
+      '      "type": "POST_CATALOG_ITEM",',
+      '      "roomNumber": "4402",',
+      '      "catalogItemId": "katalog_id",',
+      '      "catalogItemName": "Ürün Adı",',
+      '      "category": "MİNİBAR",',
+      '      "quantity": 1,',
+      '      "unitEur": 5',
+      "    }",
+      "  ]",
+      "}",
+      "Kurallar:",
+      "1. Harcama ekleme (actions) SADECE Aktif INHOUSE Odalar listesindeki odalar için yapılabilir. INHOUSE olmayan bir odaya harcama eklenmek istenirse actions: [] döndür ve nedenini açıkla.",
+      "2. Katalogdaki ürün adlarını ve kategorilerini (MİNİBAR, RESTORAN, LAUNDRY, SPA, TRANSFER, DİĞER) en uygun şekilde eşleştir.",
+      "3. Kullanıcı özel tutarlı bir harcama belirtirse (örn. '4301 odasına 25 euro özel transfer ekle') type olarak 'POST_CUSTOM_ITEM' ve 'description', 'roomNumber', 'quantity', 'unitEur' döndür.",
+      "4. Bilgi/tarama sorularında (boş/kirli odalar, Out of Order odalar, müsait/temiz odalar, geçmiş/arşiv/Check-Out olmuş rezervasyonlar, bugünkü giriş/çıkışlar vb.) asla tahmin yürütme; sadece aşağıda verilen güncel JSON verilerini kullan.",
+      `Aktif İşletme Tarihi (systemToday): ${systemToday || "-"}`,
+      `Oda Rack Durumları (Tüm 20 Oda): ${JSON.stringify(roomRack)}`,
+      `Tüm Rezervasyonlar (Aktif + Checked Out + Arşiv/Past + İptal + Telefon/E-posta): ${JSON.stringify(allReservations)}`,
+      `Misafir CRM Profilleri (Telefon/E-posta/VIP/Notlar): ${JSON.stringify(crmProfiles)}`,
+      `Kayıp Eşyalar (Lost & Found): ${JSON.stringify(lostAndFound)}`,
+      `Oda Talepleri & HK/Teknik Servis Notları ve Bildirimleri (Aktif + Arşiv): ${JSON.stringify(roomRequests)}`,
+      `Periyodik Bakım / Teknik Görevler: ${JSON.stringify(maintenanceTasks)}`,
+      `Oda Değişim Kayıtları: ${JSON.stringify(roomChangeLogs)}`,
+      `Aktif INHOUSE Odalar (Folyo İşlenebilir): ${JSON.stringify(inhouseRooms)}`,
+      `Aktif POS & Minibar Kataloğu: ${JSON.stringify(catalog)}`,
+    ].join("\n");
+
+    try {
+      const geminiResp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(
+          apiKey
+        )}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: "user", parts: [{ text: String(message) }] }],
+            generationConfig: {
+              temperature: 0.1,
+              responseMimeType: "application/json",
+            },
+          }),
+        }
+      );
+
+      const data = (await geminiResp.json()) as Record<string, unknown>;
+      if (!geminiResp.ok) {
+        const errMsg =
+          (data?.error as { message?: string } | undefined)?.message ||
+          `Gemini API hatası (HTTP ${geminiResp.status})`;
+        res.status(502).json({ success: false, error: errMsg });
+        return;
+      }
+
+      const rawText =
+        ((data?.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }>)?.[0]
+          ?.content?.parts?.[0]?.text as string | undefined) || "{}";
+      const parsed = JSON.parse(rawText) as { reply?: string; actions?: unknown[] };
+      res.json({
+        success: true,
+        reply: String(parsed.reply || "İşlem hazırlandı."),
+        actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : "Yapay zeka isteği başarısız oldu.",
       });
     }
   });

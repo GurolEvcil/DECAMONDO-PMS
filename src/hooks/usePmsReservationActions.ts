@@ -84,7 +84,6 @@ export function usePmsReservationActions(base: any) {
     computeActiveRatesMap,
     currentUser,
     currentUserRole,
-    dispatchWhatsAppNotification,
     dueOutPaymentInputs,
     eodReports,
     exchangeRates,
@@ -108,7 +107,6 @@ export function usePmsReservationActions(base: any) {
     roomRequests,
     rooms,
     selectedDueOutIds,
-    sendCheckoutWhatsAppNotification,
     setActiveModule,
     setBannerMsg,
     setDueOutPaymentInputs,
@@ -137,6 +135,7 @@ export function usePmsReservationActions(base: any) {
     setSelectedDueOutIds,
     setSelectedEodReportId,
     setTcmbRatesTable,
+    shiftNotesList,
     settingsDocExistsRef,
     settingsRatesDateRef,
     systemToday,
@@ -285,18 +284,50 @@ export function usePmsReservationActions(base: any) {
             updatedAt: serverTimestamp(),
           });
         }
-        if (
-          r.lifecycle === "INHOUSE" &&
-          r.dailyRatesEUR &&
-          Object.keys(r.dailyRatesEUR).some((k) => extractDailyRateDateISO(k) === closingDate)
-        ) {
-          const existingPosted = r.postedNights || [];
+        if (r.lifecycle === "INHOUSE" && closingDate >= r.checkIn) {
+          const existingPosted = Array.isArray(r.postedNights) ? r.postedNights : [];
           if (!existingPosted.includes(closingDate)) {
+            const nextPosted = Array.from(new Set([...existingPosted, closingDate])).sort();
             batch.update(doc(db, "reservations", r.id), {
-              postedNights: [...existingPosted, closingDate],
+              postedNights: nextPosted,
               updatedAt: serverTimestamp(),
             });
           }
+        }
+      }
+
+      for (const sn of (shiftNotesList || []) as ShiftNoteItem[]) {
+        if (sn.completed && !sn.archivedAtDate) {
+          batch.update(doc(db, "shift_notes", sn.id), {
+            archivedAtDate: closingDate,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      for (const [rmNo, req] of Object.entries(roomRequests || {})) {
+        if (!req) continue;
+        let changed = false;
+        const archiveList = (arr?: RoomNoteEntry[]) => {
+          if (!Array.isArray(arr)) return arr;
+          return arr.map((entry) => {
+            if (entry.solved && !entry.archivedAtDate) {
+              changed = true;
+              return { ...entry, archivedAtDate: closingDate };
+            }
+            return entry;
+          });
+        };
+        const nextTeknik = archiveList(req.teknikNotes);
+        const nextHk = archiveList(req.hkNotes);
+        const nextRes = archiveList(req.resepsiyonNotes);
+        if (changed) {
+          batch.update(doc(db, "room_requests", rmNo), {
+            ...(nextTeknik ? { teknikNotes: nextTeknik } : {}),
+            ...(nextHk ? { hkNotes: nextHk } : {}),
+            ...(nextRes ? { resepsiyonNotes: nextRes } : {}),
+            updatedAt: serverTimestamp(),
+          });
         }
       }
 
@@ -697,7 +728,19 @@ export function usePmsReservationActions(base: any) {
       }
     }
 
-    // 1. Giriş - Çıkış tarih tutarlılığı kontrolü
+    // 1. Yeni rezervasyon geçmiş tarih kontrolü & Giriş - Çıkış tarih tutarlılığı
+    if (isNew && saved.checkIn < systemToday) {
+      setErrorPopup({
+        title: "GEÇMİŞ TARİHE REZERVASYON AÇILAMAZ",
+        message: `Yeni rezervasyon giriş tarihi aktif işletme tarihinden (${formatTrDate(systemToday)}) eski olamaz. Rezervasyon kaydedilmedi.`,
+        details: [
+          `Seçilen Giriş Tarihi: ${formatTrDate(saved.checkIn)}`,
+          `Aktif İşletme Tarihi: ${formatTrDate(systemToday)}`,
+        ],
+      });
+      return;
+    }
+
     const isDayUseSave = isDayUseAccommodation(saved.accommodationType);
     const invalidDateOrder = isDayUseSave
       ? saved.checkOut < saved.checkIn
@@ -1027,20 +1070,6 @@ export function usePmsReservationActions(base: any) {
       return;
     }
 
-    const guestNorm = `${res.firstName} ${res.lastName}`.trim().toLocaleLowerCase("tr-TR");
-    const crmMatch = guestProfiles.find((p) => p.fullNameNormalized === guestNorm);
-    if (crmMatch?.vipTier === "BLACKLIST" && !activeRolePerms.canOverrideBlacklist) {
-      setErrorPopup({
-        title: "KARA LİSTE UYARISI — CHECK-IN ENGELLENDİ",
-        message: `${res.firstName} ${res.lastName} Misafir CRM kayıtlarında KARA LİSTE (BLACKLIST) statüsündedir. Check-In için yetkili yönetici onayı gerekir.`,
-        details: [
-          `Sebep: ${crmMatch.blacklistReason || "Belirtilmedi"}`,
-          `Aktif Rol: ${USER_ROLES[currentUserRole].label}`,
-        ],
-      });
-      return;
-    }
-
     const nowTime = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
     const resPath = `reservations/${res.id}`;
     const activeMapForCheckIn = computeActiveRatesMap(tcmbRatesTable, activeRateType);
@@ -1059,6 +1088,14 @@ export function usePmsReservationActions(base: any) {
       source: sourceTag,
     };
 
+    const guestNormName = `${res.firstName} ${res.lastName}`.trim().toLocaleLowerCase("tr-TR");
+    const crmMatch = (Array.isArray(guestProfiles) ? guestProfiles : []).find(
+      (p: any) =>
+        p?.fullNameNormalized === guestNormName ||
+        `${p?.firstName || ""} ${p?.lastName || ""}`.trim().toLocaleLowerCase("tr-TR") ===
+          guestNormName
+    );
+
     try {
       await updateDoc(doc(db, "reservations", res.id), {
         lifecycle: "INHOUSE",
@@ -1072,14 +1109,6 @@ export function usePmsReservationActions(base: any) {
         module: "ARRIVALS",
         targetId: res.resCode,
         details: `Oda ${res.roomNumber} · ${res.firstName} ${res.lastName}${crmMatch ? ` [${crmMatch.vipTier}]` : ""}`,
-      });
-      dispatchWhatsAppNotification({
-        group: "HK_GRUBU",
-        roomNumber: res.roomNumber || "?",
-        title: "GİRİŞİ YAPILDI",
-        message: "Misafir odaya giriş yaptı.",
-        resCode: res.resCode,
-        guestName: `${res.firstName} ${res.lastName}`,
       });
       const vipPrefix =
         crmMatch && crmMatch.vipTier !== "STANDARD"
@@ -1204,7 +1233,6 @@ export function usePmsReservationActions(base: any) {
           throw new Error(`Lifecycle transition for ${res.resCode} could not be verified.`);
         }
         if (res.roomNumber) {
-          sendCheckoutWhatsAppNotification(res.roomNumber);
         }
       }
 
@@ -1299,7 +1327,6 @@ export function usePmsReservationActions(base: any) {
       }
 
       if (res.roomNumber) {
-        sendCheckoutWhatsAppNotification(res.roomNumber);
       }
 
       // Ödeme giriş kutusunu temizle
@@ -1570,7 +1597,6 @@ export function usePmsReservationActions(base: any) {
       await batch.commit();
 
       if (res.roomNumber) {
-        sendCheckoutWhatsAppNotification(res.roomNumber);
       }
 
       if (res.roomNumber && targetRoom && !targetRoom.isDirty) {
@@ -2602,14 +2628,16 @@ export function usePmsReservationActions(base: any) {
     if (!currentUser || items.length === 0) return;
     const roleCfg = USER_ROLES[currentUserRole];
     const nowTs = formatNowTimestamp(systemToday);
-    const eurRate = reservation.checkInRates?.EUR || exchangeRates.EUR || 36.5;
+    const eurRate = Number(exchangeRates.EUR) > 0 ? Number(exchangeRates.EUR) : 36.5;
     const newEntries: FolioPostEntry[] = items.map(({ catalogItem, qty }) => {
       const itemEur = getCatalogItemEurPrice(catalogItem);
-      const itemTl = Math.round(itemEur * eurRate * qty);
+      const totalItemEur = Number((itemEur * qty).toFixed(2));
+      const itemTl = Math.round(totalItemEur * eurRate);
       return {
         id: `POS-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         serviceNote: `${catalogItem.category}: ${catalogItem.name} x${qty} (${itemEur.toFixed(2)} € / ${itemTl.toLocaleString("tr-TR")} TL)`.toLocaleUpperCase("tr-TR"),
         amount: itemTl,
+        eurAmount: totalItemEur,
         postedAt: nowTs,
         postedBy: roleCfg.shortLabel,
         folioBucket,
@@ -2651,23 +2679,7 @@ export function usePmsReservationActions(base: any) {
         const isFbOrMinibar = catLower === "minibar" || catLower === "f&b" || /(?:minibar|yemek|içecek|kahvaltı|restaurant|bar|su|kola|kahve|çay|f&b|oda servisi)/i.test(`${catLower} ${nameLower}`);
 
         if (isLaundry) {
-          dispatchWhatsAppNotification({
-            group: "HK_GRUBU",
-            roomNumber: reservation.roomNumber || undefined,
-            title: "ÇAMAŞIRHANE (LAUNDRY) HİZMETİ",
-            message: textDesc,
-            resCode: reservation.resCode,
-            guestName: `${reservation.firstName} ${reservation.lastName}`,
-          });
         } else if (isFbOrMinibar) {
-          dispatchWhatsAppNotification({
-            group: "FB_GRUBU",
-            roomNumber: reservation.roomNumber || undefined,
-            title: "F&B / MİNİBAR HİZMETİ",
-            message: textDesc,
-            resCode: reservation.resCode,
-            guestName: `${reservation.firstName} ${reservation.lastName}`,
-          });
         }
       });
 
@@ -2892,6 +2904,65 @@ export function usePmsReservationActions(base: any) {
     }
   };
 
+  const handleAddShiftNote = async (roomNumberInput: string, noteInput: string) => {
+    if (!currentUser) return;
+    const cleanRoom = roomNumberInput.trim().toUpperCase();
+    const cleanNote = noteInput.trim();
+    if (!cleanNote) return;
+
+    const matchRes =
+      reservations.find(
+        (r) => r.lifecycle === "INHOUSE" && (r.roomNumber || "").toUpperCase() === cleanRoom
+      ) ||
+      reservations.find(
+        (r) =>
+          r.lifecycle === "CONFIRMED" &&
+          r.checkIn === systemToday &&
+          (r.roomNumber || "").toUpperCase() === cleanRoom
+      ) ||
+      null;
+
+    const guestName = matchRes ? `${matchRes.firstName} ${matchRes.lastName}`.trim() : "—";
+    const id = `SN-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const roleCfg = USER_ROLES[currentUserRole];
+    const payload: ShiftNoteItem = {
+      id,
+      roomNumber: cleanRoom || "—",
+      guestName,
+      note: cleanNote,
+      completed: false,
+      createdDate: systemToday,
+      createdAt: formatNowTimestamp(systemToday),
+      createdBy: `${roleCfg.shortLabel}${currentUser.email ? ` (${currentUser.email.split("@")[0]})` : ""}`,
+      createdAtMs: Date.now(),
+    };
+
+    try {
+      await setDoc(doc(db, "shift_notes", id), {
+        ...payload,
+        ownerId: currentUser.uid,
+        createdAtServer: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `shift_notes/${id}`);
+    }
+  };
+
+  const handleToggleShiftNoteCompleted = async (noteId: string, nextCompleted: boolean) => {
+    if (!currentUser) return;
+    const roleCfg = USER_ROLES[currentUserRole];
+    try {
+      await updateDoc(doc(db, "shift_notes", noteId), {
+        completed: nextCompleted,
+        completedAt: nextCompleted ? formatNowTimestamp(systemToday) : "",
+        completedBy: nextCompleted ? roleCfg.shortLabel : "",
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `shift_notes/${noteId}`);
+    }
+  };
+
   const handleSaveRolePermissions = async (nextMatrix: RolePermissionsMap) => {
     if (!currentUser) return;
     try {
@@ -2953,6 +3024,8 @@ export function usePmsReservationActions(base: any) {
     handleSaveReservation,
     handleSaveRolePermissions,
     handleSaveShiftReconciliation,
+    handleAddShiftNote,
+    handleToggleShiftNoteCompleted,
     handleSetRoomPhysicalStatus,
     handleSimulateWebhook,
     handleSyncChannel,

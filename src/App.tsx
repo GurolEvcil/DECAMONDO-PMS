@@ -43,10 +43,9 @@ import {
   ClipboardList,
   ClipboardCheck
  } from "lucide-react";
-import RoomOccupancyTrends from "./components/RoomOccupancyTrends";
+import AiAssistantModal from "./components/AiAssistantModal";
 import RoomStatusHistoryPanel from "./components/RoomStatusHistoryPanel";
 import OccupancyReport from "./components/OccupancyReport";
-import GuestHistoryPanel from "./components/GuestHistoryPanel";
 import DashboardModule, {
   type ExchangeRatesMap
 } from "./components/DashboardModule";
@@ -116,9 +115,7 @@ export type MainModule =
   | "INHOUSE_RACK"
   | "DUE_OUTS"
   | "CHECKED_OUT"
-  | "PAST_RESERVATIONS"
   | "ROOM_CHANGE"
-  | "GROUP_RESERVATIONS"
   | "OCCUPANCY_REPORT"
   | "END_OF_DAY"
   | "SETTINGS"
@@ -136,11 +133,8 @@ export type MainModule =
 
 export type TopBarItemId =
   | MainModule
-  | "THEME"
-  | "GUEST_HISTORY"
   | "NEW_RESERVATION"
-  | "WHATSAPP_GROUP"
-  | "LOGOUT";
+  | "AI_ASSISTANT";
 export type SortField = "resCode" | "roomNumber" | "guestName" | "checkIn" | "category" | "paidAmount";
 export type SortDirection = "asc" | "desc";
 export type PaymentStatus = "ODENDI" | "KISMI_ODENDI" | "ODENMEDI";
@@ -155,7 +149,6 @@ export interface RoomCategory {
 }
 
 export type RoomRequestDepartment = "teknik" | "hk" | "resepsiyon";
-export type WhatsAppTargetGroup = "HK_GRUBU" | "RESEPSIYON_GRUBU" | "FB_GRUBU";
 
 export interface RoomNoteEntry {
   id: string;
@@ -163,6 +156,7 @@ export interface RoomNoteEntry {
   createdAt: number;
   solved: boolean;
   solvedAt?: number;
+  archivedAtDate?: string;
   wakeupTime?: string;
   wakeupAcknowledgedAt?: number;
 }
@@ -245,6 +239,10 @@ export function parseRoomNoteList(
           solved && typeof obj.solvedAt === "number" && Number.isFinite(obj.solvedAt)
             ? obj.solvedAt
             : undefined;
+        const archivedAtDate =
+          typeof obj.archivedAtDate === "string" && obj.archivedAtDate.trim()
+            ? obj.archivedAtDate.trim()
+            : undefined;
         const wakeupTime =
           typeof obj.wakeupTime === "string" &&
           /^([01]\d|2[0-3]):([0-5]\d)$/.test(obj.wakeupTime.trim())
@@ -264,6 +262,7 @@ export function parseRoomNoteList(
           createdAt,
           solved,
           ...(solvedAt !== undefined ? { solvedAt } : {}),
+          ...(archivedAtDate !== undefined ? { archivedAtDate } : {}),
           ...(wakeupTime ? { wakeupTime } : {}),
           ...(wakeupAcknowledgedAt !== undefined ? { wakeupAcknowledgedAt } : {}),
         } as RoomNoteEntry;
@@ -419,6 +418,7 @@ export interface FolioPostEntry {
   id: string;
   serviceNote: string;
   amount: number;
+  eurAmount?: number;
   postedAt: string;
   postedBy: string;
   isPayment?: boolean;
@@ -839,6 +839,7 @@ function DecamondoBosphorusPmsInner() {
     handleOpenRackCard,
     handlePersistRoomGuests,
     handlePostPosOrderToRoom,
+    handlePostRoomCharge,
     handleRecordRateChange,
     handleRefreshTcmbRates,
     handleResizeReservationDates,
@@ -871,7 +872,6 @@ function DecamondoBosphorusPmsInner() {
     isModuleTransitioning,
     isPrimaryAdmin,
     isRollingBackEod,
-    isSavingWaSettings,
     isSubmittingBulkCheckOut,
     lostFoundItems,
     maintenanceTasks,
@@ -938,8 +938,6 @@ function DecamondoBosphorusPmsInner() {
     setHistoryPanelRoomNumber,
     setHistoryStayModalRes,
     setIsEodModalOpen,
-    setIsSavingWaSettings,
-    setIsWhatsappFeedOpen,
     setOnlyDirtyRack,
     setOnlyLockedRack,
     setOnlyMultiRoom,
@@ -959,7 +957,6 @@ function DecamondoBosphorusPmsInner() {
     setSearchQuery,
     setSelectedDueOutIds,
     setSelectedEodReportId,
-    setWaSettings,
     shiftReconciliations,
     showExtraModules,
     staffAssignments,
@@ -968,8 +965,6 @@ function DecamondoBosphorusPmsInner() {
     tcmbRatesTable,
     toggleRoomNoteSolvedForRoom,
     toggleSort,
-    waQueueStats,
-    waSettings
   } = ctx;
 
 React.useEffect(() => {
@@ -1013,6 +1008,9 @@ React.useEffect(() => {
     if (params.get("view") === "field-tasks") return true;
     return window.innerWidth <= 768;
   });
+
+  const [isProfileModalOpen, setIsProfileModalOpen] = React.useState<boolean>(true);
+  const [isAiAssistantOpen, setIsAiAssistantOpen] = React.useState<boolean>(false);
 
   if (!authReady) {
     return (
@@ -1131,6 +1129,90 @@ React.useEffect(() => {
       {isModuleTransitioning && (
         <div key={moduleProgressKey} className="absolute top-0 left-0 h-[2px] bg-[var(--pms-accent)] z-[200] animate-pms-progress pointer-events-none" />
       )}
+      {/* İLK AÇILIŞ KULLANICI PROFİLİ SEÇİM POP-UP'I (ARKA PLAN BLUR) */}
+      {isPrimaryAdmin && isProfileModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Kullanıcı Profili Seçimi"
+          className="fixed inset-0 z-[10000] bg-slate-950/65 backdrop-blur-md flex items-center justify-center p-4 no-print"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+            <div className="bg-slate-900 text-white px-5 py-4 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-sky-500/20 border border-sky-400/30 flex items-center justify-center shrink-0">
+                <UserCog className="w-5 h-5 text-sky-400" />
+              </div>
+              <div>
+                <h2 className="text-sm font-extrabold tracking-wide">
+                  Kullanıcı Profili Seçin
+                </h2>
+                <p className="text-[11px] text-slate-300">
+                  DeCamondo Bosphorus Hotel PMS — Devam etmek için profil seçin
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 flex flex-col gap-2.5">
+              {(
+                [
+                  {
+                    role: "REZERVASYON" as UserRole,
+                    title: USER_ROLES.REZERVASYON.label,
+                    desc: "Tüm modüller, fiyat kampanyaları ve kanal yöneticisi",
+                    accent: "hover:border-violet-400 hover:bg-violet-50/70",
+                  },
+                  {
+                    role: "RECEPTION" as UserRole,
+                    title: USER_ROLES.RECEPTION.label,
+                    desc: "Ön büro, rezervasyon, check-in/out ve folyolar",
+                    accent: "hover:border-sky-400 hover:bg-sky-50/70",
+                  },
+                  {
+                    role: "HOUSEKEEPING" as UserRole,
+                    title: USER_ROLES.HOUSEKEEPING.label,
+                    desc: "Kat hizmetleri, temizlik ve oda talepleri",
+                    accent: "hover:border-emerald-400 hover:bg-emerald-50/70",
+                  },
+                  {
+                    role: "TECHNICIAN" as UserRole,
+                    title: USER_ROLES.TECHNICIAN.label,
+                    desc: "Arıza, bakım ve OOO / satışa kapalı odalar",
+                    accent: "hover:border-amber-400 hover:bg-amber-50/70",
+                  },
+                ]
+              ).map((opt) => (
+                <button
+                  key={opt.role}
+                  type="button"
+                  onClick={() => {
+                    setCurrentUserRole(opt.role);
+                    if (opt.role === "HOUSEKEEPING") {
+                      setActiveModule("HOUSEKEEPING");
+                    } else if (opt.role === "TECHNICIAN") {
+                      setActiveModule("TEKNIK_SERVIS");
+                    } else {
+                      setActiveModule("DASHBOARD");
+                    }
+                    setIsProfileModalOpen(false);
+                  }}
+                  className={`w-full text-left px-4 py-3 rounded-xl border-2 border-slate-200 bg-white transition-all cursor-pointer flex items-center justify-between gap-3 ${opt.accent}`}
+                >
+                  <div>
+                    <div className="text-xs font-extrabold text-slate-900">
+                      {opt.title}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {opt.desc}
+                    </div>
+                  </div>
+                  <span className="text-xs font-extrabold text-slate-400">→</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ÜST GEZİNTİ ÇUBUĞU — TEK BİRLEŞİK SÜRÜKLE-BIRAK ÇUBUĞU */}
       {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={setActiveModule} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<header className="bg-[var(--pms-header-bg)] text-[var(--pms-header-text)] border-b border-white/10 px-4 lg:px-6 py-3 no-print transition-colors">
       {currentUserRole === 'HOUSEKEEPING' && (
@@ -1168,19 +1250,17 @@ React.useEffect(() => {
                 <span className="text-slate-500">·</span>
                 <span className="font-mono text-slate-400">20 Oda / 4 Kat</span>
               </div>
-              {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={setActiveModule} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<><div className="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-md px-2 py-1">
+              {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={setActiveModule} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<><button
+                type="button"
+                onClick={() => { if (isPrimaryAdmin) setIsProfileModalOpen(true); }}
+                title={isPrimaryAdmin ? "Kullanıcı profilini değiştir" : undefined}
+                className={`flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-md px-2.5 py-1 ${isPrimaryAdmin ? "hover:bg-slate-700 cursor-pointer" : ""}`}
+              >
                 <UserCog className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                {isPrimaryAdmin ? (<select value={currentUserRole} onChange={(e) => {
-  const nextRole = e.target.value as UserRole;
-  setCurrentUserRole(nextRole);
-  if (nextRole === "HOUSEKEEPING") {
-    setActiveModule("HOUSEKEEPING");
-  }
-  if (nextRole === "TECHNICIAN") {
-    setActiveModule("TEKNIK_SERVIS");
-  }
-}} className="bg-slate-800 text-xs font-bold text-slate-100 focus:outline-none cursor-pointer"><option value="MANAGER">ADMIN (Otel Muduru - Tam Yetki)</option><option value="RECEPTION">{USER_ROLES.RECEPTION.label}</option><option value="NIGHT_AUDITOR">{USER_ROLES.NIGHT_AUDITOR.label}</option><option value="HOUSEKEEPING">{USER_ROLES.HOUSEKEEPING.label}</option><option value="TECHNICIAN">{USER_ROLES.TECHNICIAN.label}</option></select>) : (<span className="text-xs font-extrabold text-amber-300">{USER_ROLES[currentUserRole]?.label || currentUserRole}</span>)}
-              </div>
+                <span className="text-xs font-extrabold text-amber-300">
+                  {USER_ROLES[currentUserRole]?.label || currentUserRole}
+                </span>
+              </button>
         </>)}
             </div>
           </div>
@@ -1197,7 +1277,7 @@ React.useEffect(() => {
                 { key: "col6", title: "Koyu Bej", bg: "bg-[#4a4036]" },
               ] as const
             ).map((colMeta, cIdx, arr) => {
-              if (!Object.values(headerCols).flat().includes("TEKNIK_SERVIS") && colMeta.key === "col4") headerCols.col4.push("TEKNIK_SERVIS"); const colItems = headerCols[colMeta.key].filter((id) => { if (currentUserRole === "HOUSEKEEPING") return ["HOUSEKEEPING", "RAPORLAR", "TALEPLER", "LOST_AND_FOUND", "LOGOUT"].includes(id); if (currentUserRole === "TECHNICIAN") return ["TEKNIK_SERVIS", "TALEPLER", "RAPORLAR", "LOGOUT"].includes(id); if (!isPrimaryAdmin && id === "SETTINGS") return false; if (!activeRolePerms.canRunEndOfDay && id === "END_OF_DAY") return false; return true; });
+              if (!Object.values(headerCols).flat().includes("TEKNIK_SERVIS") && colMeta.key === "col4") headerCols.col4.push("TEKNIK_SERVIS"); const colItems = headerCols[colMeta.key].filter((id) => { if (currentUserRole === "HOUSEKEEPING") return ["HOUSEKEEPING", "RAPORLAR", "TALEPLER", "LOST_AND_FOUND", "LOGOUT"].includes(id); if (currentUserRole === "TECHNICIAN") return ["TEKNIK_SERVIS", "TALEPLER", "RAPORLAR", "LOGOUT"].includes(id); if ((id === "RATE_PLANS" || id === "CHANNEL_MANAGER") && currentUserRole !== "REZERVASYON") return false; if (!isPrimaryAdmin && id === "SETTINGS") return false; if (!activeRolePerms.canRunEndOfDay && id === "END_OF_DAY") return false; return true; });
               return (
                 <div
                   key={colMeta.key}
@@ -1215,9 +1295,7 @@ React.useEffect(() => {
                       "INHOUSE_RACK",
                       "DUE_OUTS",
                       "CHECKED_OUT",
-                      "PAST_RESERVATIONS",
                       "ROOM_CHANGE",
-                      "GROUP_RESERVATIONS",
                       "OCCUPANCY_REPORT",
                       "END_OF_DAY",
                       "SETTINGS",
@@ -1260,9 +1338,7 @@ React.useEffect(() => {
                         INHOUSE_RACK: { label: "INHOUSE / RACK", icon: <Grid className="w-3.5 h-3.5" />, count: moduleCounts.inhouseActive },
                         DUE_OUTS: { label: "DUE OUTS", icon: <LogOut className="w-3.5 h-3.5" />, count: moduleCounts.dueOutsPending },
                         CHECKED_OUT: { label: "CHECKED OUT", icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />, count: reservations.filter((r) => r.lifecycle === "CHECKED_OUT").length },
-                        PAST_RESERVATIONS: { label: "PAST RESERVATIONS", icon: <FileText className="w-3.5 h-3.5 text-indigo-300" />, count: reservations.filter((r) => ["PAST", "CHECKED_OUT", "CANCELLED", "NO_SHOW"].includes(r.lifecycle)).length },
                         ROOM_CHANGE: { label: "ODA & TAKVİM", icon: <CalendarDays className="w-3.5 h-3.5 text-sky-400" /> },
-                        GROUP_RESERVATIONS: { label: "GROUP RES", icon: <Layers className="w-3.5 h-3.5" />, count: groupReservationsList.length },
                         OCCUPANCY_REPORT: { label: "OCCUPANCY REPORT", icon: <BarChart3 className="w-3.5 h-3.5" /> },
                         END_OF_DAY: { label: "END OF DAY", icon: <Moon className="w-3.5 h-3.5" /> },
                         SETTINGS: { label: "AYARLAR (SETTINGS)", icon: <UserCog className="w-3.5 h-3.5 text-amber-300" /> },
@@ -1286,7 +1362,7 @@ React.useEffect(() => {
                           <button
                             type="button"
                             onClick={() => handleModuleChange(modKey)}
-                            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--pms-radius)] text-xs font-bold whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] cursor-pointer ${
+                            className={`w-full flex items-center justify-between px-2.5 py-2.5 rounded-[var(--pms-radius)] text-xs font-bold whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] cursor-pointer ${
                               isActive
                                 ? "bg-[var(--pms-accent)] text-white shadow-xs"
                                 : "bg-white/10 text-slate-200 hover:text-white hover:bg-white/20 border border-white/10"
@@ -1318,8 +1394,8 @@ React.useEffect(() => {
                                 setEodSyncError(null);
                                 setIsEodModalOpen(true);
                               }}
-                              className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold tracking-wide shadow-xs cursor-pointer transition whitespace-nowrap ${
-                                activeModule === "END_OF_DAY" ? "ring-2 ring-amber-300" : ""
+                              className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded bg-orange-500 hover:bg-orange-600 text-white border border-orange-400 text-xs font-extrabold tracking-wide shadow-xs cursor-pointer transition whitespace-nowrap ${
+                                activeModule === "END_OF_DAY" ? "ring-2 ring-amber-200" : ""
                               }`}
                             >
                               <Moon className="w-3.5 h-3.5" />
@@ -1327,72 +1403,29 @@ React.useEffect(() => {
                             </button>
                           </div>
                         );
-                      case "THEME":
-                        return (
-                          <div key={itemId} {...itemWrapperProps} className="w-full">
-                            <div className="w-full [&>button]:w-full [&>button]:justify-center">
-                              <ThemeCustomizerDrawer />
-                            </div>
-                          </div>
-                        );
-                      case "GUEST_HISTORY":
-                        return (
-                          <div key={itemId} {...itemWrapperProps}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setGuestHistoryQuery("");
-                                setGuestHistoryOpen(true);
-                              }}
-                              className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold border whitespace-nowrap transition-colors cursor-pointer ${
-                                guestHistoryOpen
-                                  ? "bg-[var(--pms-accent)] border-sky-400 text-white"
-                                  : "bg-slate-800 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-700"
-                              }`}
-                            >
-                              <Users className="w-3.5 h-3.5" />
-                              <span>Guest History</span>
-                            </button>
-                          </div>
-                        );
-                      case "WHATSAPP_GROUP":
-                        return (
-                          <div key={itemId} {...itemWrapperProps}>
-                            <button
-                              type="button"
-                              onClick={() => setIsWhatsappFeedOpen(true)}
-                              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold tracking-wide whitespace-nowrap shadow-xs cursor-pointer"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5" />
-                              <span>WhatsApp Grubu (HK)</span>
-                            </button>
-                          </div>
-                        );
-
                       case "NEW_RESERVATION":
                         return (
                           <div key={itemId} {...itemWrapperProps}>
                             <button
                               type="button"
                               onClick={() => setResModal({ isOpen: true, mode: "CREATE", target: null })}
-                              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold tracking-wide whitespace-nowrap shadow-xs cursor-pointer"
+                              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold tracking-wide whitespace-nowrap shadow-xs cursor-pointer"
                             >
                               <Plus className="w-4 h-4" />
                               <span>YENİ REZERVASYON</span>
                             </button>
                           </div>
                         );
-                      case "LOGOUT":
+                      case "AI_ASSISTANT":
                         return (
                           <div key={itemId} {...itemWrapperProps}>
                             <button
                               type="button"
-                              onClick={() => signOut(auth)}
-                              title={`Oturumu Kapat (${currentUser.email || ""})`}
-                              className="w-full flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-rose-700 border border-slate-700 text-[11px] font-bold text-slate-300 hover:text-white whitespace-nowrap cursor-pointer truncate"
+                              onClick={() => setIsAiAssistantOpen(true)}
+                              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-md bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white border border-violet-400/50 text-xs font-extrabold tracking-wide whitespace-nowrap shadow-xs cursor-pointer"
                             >
-                              <LogOut className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">{currentUser.email || "Çıkış"}</span>
+                              <Sparkles className="w-4 h-4" />
+                              <span>YAPAY ZEKA</span>
                             </button>
                           </div>
                         );
@@ -1499,35 +1532,25 @@ React.useEffect(() => {
         {/* MODÜL 0: DASHBOARD (OPERASYONEL ÖZET & TRENDLER)                 */}
         {/* ================================================================ */}
         {activeModule === "DASHBOARD" && (
-          <>
-            <DashboardModule
-              rooms={rooms}
-              reservations={resolvedReservations}
-              categories={categories}
-              systemToday={systemToday}
-              exchangeRates={exchangeRates}
-              exchangeState={{
-                bulletinDate: ratesMeta.bulletinDate,
-                lastUpdatedAt: ratesMeta.updatedAt,
-                activeRateType,
-                rates: tcmbRatesTable,
-              }}
-              ratesMeta={ratesMeta}
-              isFetchingRates={isFetchingRates}
-              onRefreshTcmbRates={() => handleRefreshTcmbRates(true)}
-              onChangeActiveRateType={handleChangeActiveRateType}
-              onNavigateModule={(target) => handleModuleChange(target)}
-              roomRequests={activeInhouseRoomRequests}
-            />
-
-            {/* SON 7 GÜN ODA DOLULUK TRENDLERİ (RECHARTS) — SADECE DASHBOARD */}
-            <RoomOccupancyTrends
-              reservations={resolvedReservations}
-              rooms={rooms}
-              categories={categories}
-              systemToday={systemToday}
-            />
-          </>
+          <DashboardModule
+            rooms={rooms}
+            reservations={resolvedReservations}
+            categories={categories}
+            systemToday={systemToday}
+            exchangeRates={exchangeRates}
+            exchangeState={{
+              bulletinDate: ratesMeta.bulletinDate,
+              lastUpdatedAt: ratesMeta.updatedAt,
+              activeRateType,
+              rates: tcmbRatesTable,
+            }}
+            ratesMeta={ratesMeta}
+            isFetchingRates={isFetchingRates}
+            onRefreshTcmbRates={() => handleRefreshTcmbRates(true)}
+            onChangeActiveRateType={handleChangeActiveRateType}
+            onNavigateModule={(target) => handleModuleChange(target)}
+            roomRequests={activeInhouseRoomRequests}
+          />
         )}
 
         <ReservationTableView ctx={ctx} />
@@ -1578,28 +1601,241 @@ React.useEffect(() => {
           />
         )}
 
-        {activeModule === "TEKNIK_SERVIS" && (
-<div className="flex flex-col gap-3">
-<div className="bg-slate-900 text-white rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-<div><div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">Teknik Servis Departmani</div><h2 className="text-base font-extrabold">TEKNIK SERVIS - Acik Ariza &amp; Bakim Talepleri</h2></div>
-<div className="flex items-center gap-2">
-<button type="button" onClick={() => void registerTechPushSubscription()} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold cursor-pointer">{techPushStatus || "Bildirim Ac"}</button>
-<button type="button" onClick={() => setActiveModule("TALEPLER")} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold cursor-pointer">Tum Talepler</button>
-</div></div>
-<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-{Object.entries(roomRequests || {}).filter(([, r]: [string, any]) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).map(([docKey, r]: [string, any]) => {
-const rmKey = String(r.roomNumber || docKey);
-const notesList = Array.isArray(r.teknikNotes) ? r.teknikNotes : [];
-const draftVal = techNoteDrafts[rmKey] || "";
-const addNote = async () => { const clean = draftVal.trim(); if (!clean) return; const nextNotes = [...notesList, { id: "tn_" + Date.now(), text: clean, createdAt: new Date().toISOString(), solved: false, by: "TEKNIK SERVIS" }]; const nextMain = String(r.teknik || "").trim() || clean; setTechNoteDrafts((prev) => ({ ...prev, [rmKey]: "" })); await setDoc(doc(db, "room_requests", String(docKey)), { ...r, roomNumber: rmKey, teknik: nextMain, teknikNotes: nextNotes, updatedAt: serverTimestamp() }, { merge: true }); };
-const solveTech = async () => { const closedNotes = notesList.map((n: any) => (typeof n === "object" && n ? { ...n, solved: true, solvedAt: new Date().toISOString() } : n)); await setDoc(doc(db, "room_requests", String(docKey)), { ...r, roomNumber: rmKey, teknik: "", teknikNotes: closedNotes, updatedAt: serverTimestamp() }, { merge: true }); };
-return (<div key={rmKey} className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs flex flex-col gap-2.5">
-<div className="flex items-center justify-between gap-2"><span className="px-2.5 py-0.5 rounded-md bg-sky-100 text-sky-900 font-extrabold text-xs">Oda {rmKey}</span><button type="button" onClick={() => void solveTech()} className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold cursor-pointer">Ariza Cozuldu / Kapat</button></div>
-{String(r.teknik || "").trim() && (<p className="text-xs font-semibold text-slate-800 whitespace-pre-wrap bg-slate-50 border border-slate-100 rounded-lg p-2">{String(r.teknik).trim()}</p>)}
-{notesList.length > 0 && (<div className="flex flex-col gap-1 max-h-28 overflow-y-auto">{notesList.map((n: any, idx: number) => { const txt = typeof n === "object" && n ? String(n.text || n.note || n.content || "") : String(n || ""); const ok = Boolean(n && typeof n === "object" && n.solved); return txt.trim() ? (<div key={String((n && n.id) || idx)} className={ok ? "text-[11px] px-2 py-1 rounded border bg-emerald-50/60 border-emerald-200 text-slate-500 line-through" : "text-[11px] px-2 py-1 rounded border bg-amber-50/70 border-amber-200 text-slate-800"}>{txt}</div>) : null; })}</div>)}
-<div className="flex items-center gap-1.5 pt-1 border-t border-slate-100"><input type="text" value={draftVal} onChange={(e) => setTechNoteDrafts((prev) => ({ ...prev, [rmKey]: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter") void addNote(); }} placeholder="Teknisyen notu ekle..." className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500" /><button type="button" onClick={() => void addNote()} className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">Not Ekle</button></div>
-</div>); })}
-</div></div>)}
+        {activeModule === "TEKNIK_SERVIS" && (() => {
+          const techRequestEntries = Object.entries(roomRequests || {}).filter(
+            ([, r]: [string, any]) =>
+              r &&
+              (String(r.teknik || "").trim() ||
+                (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))
+          );
+          const blockedRooms = rooms.filter(
+            (rm) => rm.physicalStatus === "OUT_OF_ORDER" || rm.physicalStatus === "CLOSED_TO_SALES"
+          );
+
+          return (
+            <div className="flex flex-col gap-4">
+              <div className="bg-slate-900 text-white rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                    Teknik Servis Departmanı
+                  </div>
+                  <h2 className="text-base font-extrabold">
+                    TEKNİK SERVİS — Açık Arıza, Bakım &amp; OOO / Satışa Kapalı Odalar
+                  </h2>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-mono font-bold">
+                  <span className="px-2.5 py-1 rounded-md bg-sky-500/20 border border-sky-400/30 text-sky-200">
+                    Açık Talep: {techRequestEntries.length}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-md bg-rose-500/20 border border-rose-400/30 text-rose-200">
+                    OOO / Kapalı Oda: {blockedRooms.length}
+                  </span>
+                </div>
+              </div>
+
+              {/* 1. TEKNİK SERVİSE ÖZEL BİLDİRİM KARTLARI */}
+              {techRequestEntries.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 px-1">
+                    Teknik Arıza &amp; Bakım Bildirim Kartları ({techRequestEntries.length})
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {techRequestEntries.map(([docKey, r]: [string, any]) => {
+                      const rmKey = String(r.roomNumber || docKey);
+                      const notesList = Array.isArray(r.teknikNotes) ? r.teknikNotes : [];
+                      const draftVal = techNoteDrafts[rmKey] || "";
+                      const addNote = async () => {
+                        const clean = draftVal.trim();
+                        if (!clean) return;
+                        const nextNotes = [
+                          ...notesList,
+                          {
+                            id: "tn_" + Date.now(),
+                            text: clean,
+                            createdAt: new Date().toISOString(),
+                            solved: false,
+                            by: "TEKNIK SERVIS",
+                          },
+                        ];
+                        const nextMain = String(r.teknik || "").trim() || clean;
+                        setTechNoteDrafts((prev) => ({ ...prev, [rmKey]: "" }));
+                        await setDoc(
+                          doc(db, "room_requests", String(docKey)),
+                          {
+                            ...r,
+                            roomNumber: rmKey,
+                            teknik: nextMain,
+                            teknikNotes: nextNotes,
+                            updatedAt: serverTimestamp(),
+                          },
+                          { merge: true }
+                        );
+                      };
+                      const solveTech = async () => {
+                        const closedNotes = notesList.map((n: any) =>
+                          typeof n === "object" && n
+                            ? { ...n, solved: true, solvedAt: new Date().toISOString() }
+                            : n
+                        );
+                        await setDoc(
+                          doc(db, "room_requests", String(docKey)),
+                          {
+                            ...r,
+                            roomNumber: rmKey,
+                            teknik: "",
+                            teknikNotes: closedNotes,
+                            updatedAt: serverTimestamp(),
+                          },
+                          { merge: true }
+                        );
+                      };
+                      return (
+                        <div
+                          key={rmKey}
+                          className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs flex flex-col gap-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="px-2.5 py-0.5 rounded-md bg-sky-100 text-sky-900 font-extrabold text-xs">
+                              Oda {rmKey}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void solveTech()}
+                              className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold cursor-pointer"
+                            >
+                              Arıza Çözüldü / Kapat
+                            </button>
+                          </div>
+                          {String(r.teknik || "").trim() && (
+                            <p className="text-xs font-semibold text-slate-800 whitespace-pre-wrap bg-slate-50 border border-slate-100 rounded-lg p-2">
+                              {String(r.teknik).trim()}
+                            </p>
+                          )}
+                          {notesList.length > 0 && (
+                            <div className="flex flex-col gap-1 max-h-28 overflow-y-auto">
+                              {notesList.map((n: any, idx: number) => {
+                                const txt =
+                                  typeof n === "object" && n
+                                    ? String(n.text || n.note || n.content || "")
+                                    : String(n || "");
+                                const ok = Boolean(n && typeof n === "object" && n.solved);
+                                return txt.trim() ? (
+                                  <div
+                                    key={String((n && n.id) || idx)}
+                                    className={
+                                      ok
+                                        ? "text-[11px] px-2 py-1 rounded border bg-emerald-50/60 border-emerald-200 text-slate-500 line-through"
+                                        : "text-[11px] px-2 py-1 rounded border bg-amber-50/70 border-amber-200 text-slate-800"
+                                    }
+                                  >
+                                    {txt}
+                                  </div>
+                                ) : null;
+                              })}
+                            </div>
+                          )}
+                          <div className="flex items-center gap-1.5 pt-1 border-t border-slate-100">
+                            <input
+                              type="text"
+                              value={draftVal}
+                              onChange={(e) =>
+                                setTechNoteDrafts((prev) => ({
+                                  ...prev,
+                                  [rmKey]: e.target.value,
+                                }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") void addNote();
+                              }}
+                              placeholder="Teknisyen notu ekle..."
+                              className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void addNote()}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                            >
+                              Not Ekle
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 2. TEKNİK NEDENLE OUT OF ORDER & SATIŞA KAPATILMIŞ ODALAR KARTLARI */}
+              {blockedRooms.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-800 px-1">
+                    Out Of Order (OOO) &amp; Satışa Kapatılmış Odalar ({blockedRooms.length})
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {blockedRooms.map((rm) => {
+                      const isOoo = rm.physicalStatus === "OUT_OF_ORDER";
+                      const catName =
+                        categories.find((c) => c.id === rm.categoryId)?.name || rm.categoryId;
+                      const reqNote = String((roomRequests as Record<string, any>)?.[rm.roomNumber]?.teknik || "").trim();
+                      return (
+                        <div
+                          key={rm.roomNumber}
+                          className={`rounded-xl border-2 p-3.5 shadow-xs flex flex-col gap-2.5 ${
+                            isOoo
+                              ? "bg-rose-50/70 border-rose-300"
+                              : "bg-amber-50/70 border-amber-300"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="px-2.5 py-0.5 rounded-md bg-slate-900 text-white font-mono font-extrabold text-xs">
+                                Oda {rm.roomNumber}
+                              </span>
+                              <span className="text-[11px] font-bold text-slate-600">
+                                {rm.floor}. Kat · {catName}
+                              </span>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
+                                isOoo
+                                  ? "bg-rose-600 text-white"
+                                  : "bg-amber-600 text-white"
+                              }`}
+                            >
+                              {isOoo ? "OUT OF ORDER" : "SATIŞA KAPALI"}
+                            </span>
+                          </div>
+
+                          {(rm.physicalStatusReason || reqNote) && (
+                            <p className="text-xs font-semibold text-slate-800 bg-white/90 border border-slate-200 rounded-lg p-2 whitespace-pre-wrap">
+                              {rm.physicalStatusReason || reqNote}
+                            </p>
+                          )}
+
+                          <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-200/70">
+                            <button
+                              type="button"
+                              onClick={() => openRoomPhysicalStatusModal(rm)}
+                              className="px-2.5 py-1 rounded-md bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-[11px] font-extrabold cursor-pointer"
+                            >
+                              Durumu Güncelle / Satışa Aç
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {techRequestEntries.length === 0 && blockedRooms.length === 0 && (
+                <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500 font-semibold">
+                  Şu anda açık teknik arıza talebi veya Out of Order / Satışa Kapalı oda bulunmuyor.
+                </div>
+              )}
+            </div>
+          );
+        })()}
 {activeModule === "HOUSEKEEPING" && (
           <HkModuleErrorBoundary><HousekeepingDashboard
             rooms={rooms}
@@ -1688,6 +1924,8 @@ return (<div key={rmKey} className="bg-white border border-slate-200 rounded-xl 
             onOpenReservationCard={(res) =>
               setResModal({ isOpen: true, mode: "EDIT", target: res })
             }
+            onOpenPastStayHistory={(res) => setHistoryStayModalRes(res)}
+            initialSearchQuery={guestHistoryQuery}
           />
             )}
           </div>
@@ -2010,14 +2248,13 @@ return (<div key={rmKey} className="bg-white border border-slate-200 rounded-xl 
                     AYARLAR &amp; SİSTEM YÖNETİMİ (SETTINGS)
                   </h1>
                   <p className="text-xs text-slate-500">
-                    WhatsApp bildirim ve entegrasyon ayarları (Oda numaraları ve oda tipleri sistem genelinde otomatik bağlıdır)
+                    Sistem yetki ve personel yönetimi ayarları (Oda numaraları ve oda tipleri sistem genelinde otomatik bağlıdır)
                   </p>
                 </div>
               </div>
             </div>
 
-            {/* WHATSAPP ENTEGRASYONU */}
-            <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 p-5 shadow-xs flex flex-col gap-5"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3"><div className="flex items-center gap-3"><div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-700 border border-emerald-300"><MessageSquare className="w-5 h-5" /></div><div><h2 className="text-xs font-extrabold text-slate-900 uppercase tracking-wide">WhatsApp Grup ID Ayarlari &amp; Otomatik Kuyruk (settings/whatsapp)</h2><p className="text-[11px] text-slate-500">Talep / Not kaydedildiginde mesajlar Firestore <strong>whatsapp_queue</strong> koleksiyonuna yazilir.</p></div></div><div className="flex items-center gap-2 font-mono text-[11px]"><span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-bold">Bekleyen: {waQueueStats.pending}</span><span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">Gonderilen: {waQueueStats.sent}</span></div></div><div className="grid grid-cols-1 md:grid-cols-3 gap-4"><div className="flex flex-col gap-1.5"><label className="text-xs font-bold text-slate-700">Teknik Servis WhatsApp Grup ID</label><input type="text" value={waSettings.teknikGroupId} onChange={(e) => setWaSettings((prev) => ({ ...prev, teknikGroupId: e.target.value }))} placeholder="120363000000000001@g.us" className="px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md" /></div><div className="flex flex-col gap-1.5"><label className="text-xs font-bold text-slate-700">Housekeeping (HK) WhatsApp Grup ID</label><input type="text" value={waSettings.hkGroupId} onChange={(e) => setWaSettings((prev) => ({ ...prev, hkGroupId: e.target.value }))} placeholder="120363000000000002@g.us" className="px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md" /></div><div className="flex flex-col gap-1.5"><label className="text-xs font-bold text-slate-700">Resepsiyon WhatsApp Grup ID</label><input type="text" value={waSettings.resepsiyonGroupId} onChange={(e) => setWaSettings((prev) => ({ ...prev, resepsiyonGroupId: e.target.value }))} placeholder="120363000000000003@g.us" className="px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md" /></div></div><div className="flex items-center gap-3 p-3 rounded-md bg-emerald-50 border border-emerald-200"><input type="checkbox" id="bridgeEnabled" checked={waSettings.bridgeEnabled} onChange={(e) => setWaSettings((prev) => ({ ...prev, bridgeEnabled: e.target.checked }))} className="w-4 h-4 text-emerald-600 rounded cursor-pointer" /><label htmlFor="bridgeEnabled" className="text-xs font-bold text-emerald-900 cursor-pointer">Node.js WhatsApp Koprusu Aktif (Dogrudan whatsapp_queue uzerinden gruba mesaj at)</label></div><div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200"><button type="button" onClick={async () => { await setDoc(doc(collection(db, "whatsapp_queue")), { roomNumber: "4301", department: "hk", groupId: (waSettings.hkGroupId || "").trim(), note: "StayFlow PMS Test Mesaji", message: "*[StayFlow PMS Test]*\nOda: 4301\nWhatsApp kopru baglanti testi.", status: "pending", createdBy: currentUser.email || "", createdAt: serverTimestamp() }); setBannerMsg({ type: "info", text: "Test mesaji whatsapp_queue kuyruguna eklendi." }); }} className="px-3.5 py-2 rounded-md border border-emerald-300 bg-emerald-50 text-emerald-900 font-bold text-xs cursor-pointer">Test Mesajini Kuyruga Ekle</button><button type="button" disabled={isSavingWaSettings} onClick={async () => { setIsSavingWaSettings(true); try { await setDoc(doc(db, "settings", "whatsapp"), { teknikGroupId: waSettings.teknikGroupId.trim(), hkGroupId: waSettings.hkGroupId.trim(), resepsiyonGroupId: waSettings.resepsiyonGroupId.trim(), bridgeEnabled: waSettings.bridgeEnabled, updatedAt: serverTimestamp() }, { merge: true }); setBannerMsg({ type: "info", text: "WhatsApp Grup ID ayarlari kaydedildi." }); } finally { setIsSavingWaSettings(false); } }} className="px-4 py-2 rounded-md bg-emerald-600 text-white font-extrabold text-xs cursor-pointer flex items-center gap-1.5"><Save className="w-4 h-4" /><span>WhatsApp Grup ID Ayarlarini Kaydet</span></button></div></div><SettingsPermissionsPanel permissions={rolePermissions} currentUserRole={currentUserRole} canManage={isPrimaryAdmin} auditLogs={auditLogs} onSavePermissions={handleSaveRolePermissions} staffAssignments={staffAssignments} ownerEmail={staffOwnerEmail} onSaveStaffAssignments={async (nextList) => { await setDoc(doc(db, "settings", "roles"), { ownerEmail: staffOwnerEmail, members: nextList, updatedAt: serverTimestamp() }, { merge: true }); setBannerMsg({ type: "info", text: "Personel Google e-posta yetki listesi guncellendi." }); }} />
+            <SettingsPermissionsPanel permissions={rolePermissions} currentUserRole={currentUserRole} canManage={isPrimaryAdmin} auditLogs={auditLogs} onSavePermissions={handleSaveRolePermissions} staffAssignments={staffAssignments} ownerEmail={staffOwnerEmail} onSaveStaffAssignments={async (nextList) => { await setDoc(doc(db, "settings", "roles"), { ownerEmail: staffOwnerEmail, members: nextList, updatedAt: serverTimestamp() }, { merge: true }); setBannerMsg({ type: "info", text: "Personel Google e-posta yetki listesi guncellendi." }); }} />
           </div>
         )}
 
@@ -2135,21 +2372,27 @@ return (<div key={rmKey} className="bg-white border border-slate-200 rounded-xl 
         onToggleDirty={handleToggleRoomDirty}
       />
 
-      {/* ================================================================== */}
-      {/* GUEST HISTORY YAN PANELİ                                           */}
-      {/* ================================================================== */}
-      <GuestHistoryPanel
-        isOpen={guestHistoryOpen}
-        initialQuery={guestHistoryQuery}
-        reservations={resolvedReservations}
-        categories={categories}
-        onClose={() => setGuestHistoryOpen(false)}
-        onOpenReservationCard={(res) =>
-          setResModal({ isOpen: true, mode: "EDIT", target: res })
-        }
-      />
-
       <PmsSecondaryModals ctx={ctx} />
+      <AiAssistantModal
+        isOpen={isAiAssistantOpen}
+        onClose={() => setIsAiAssistantOpen(false)}
+        reservations={resolvedReservations}
+        rooms={rooms}
+        categories={categories}
+        systemToday={systemToday}
+        posCatalog={posCatalog}
+        exchangeRates={exchangeRates}
+        guestProfiles={guestProfiles}
+        lostFoundItems={lostFoundItems}
+        roomRequests={roomRequests}
+        archivedRoomRequests={archivedRoomRequests}
+        maintenanceTasks={maintenanceTasks}
+        roomChangeLogs={roomChangeLogs}
+        onPostPosOrderToRoom={handlePostPosOrderToRoom}
+        onPostCustomCharge={async (res, note, eurStr) => {
+          await handlePostRoomCharge(res, note, eurStr, "GUEST", "MAIN");
+        }}
+      />
       {roomGuestsModalResId && (() => {
         const targetGuestsRes =
           (rackOperationDraft?.guest?.id === roomGuestsModalResId

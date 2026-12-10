@@ -8,6 +8,14 @@
     ],
     "rewrites": [
       {
+        "source": "/api/tcmb-rates",
+        "function": "tcmbRates"
+      },
+      {
+        "source": "/api/ai-assistant",
+        "function": "aiAssistant"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

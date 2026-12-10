@@ -41,7 +41,6 @@ import {
   type PaymentStatus,
   type RoomPhysicalStatus,
   type RoomRequestDepartment,
-  type WhatsAppTargetGroup,
   type RoomNoteEntry,
   extractWakeupTimeFromNote,
   getDeptNotesField,
@@ -75,9 +74,9 @@ export function usePmsFolioAndRackActions(base: any) {
     computeActiveRatesMap,
     currentUser,
     currentUserRole,
-    dispatchWhatsAppNotification,
     draggingFolioItem,
     eodReports,
+    exchangeRates,
     initialOperationSnapshot,
     isCancellingCheckIn,
     isReinstatingCheckOut,
@@ -135,10 +134,6 @@ export function usePmsFolioAndRackActions(base: any) {
     setVoidReasonDraft,
     systemToday,
     tcmbRatesTable,
-    waSettings,
-    whatsappGroupPhone,
-    whatsappTechPhone
-,
   } = base;
 
   const deepCloneRackData = <T,>(value: T): T =>
@@ -170,8 +165,6 @@ export function usePmsFolioAndRackActions(base: any) {
       roomNotes: deepCloneRackData(liveNotes),
       pendingStatusLogs: [],
       pendingAuditLogs: [],
-      pendingWhatsApps: [],
-      pendingExternalWhatsApps: [],
     });
 
     if (liveGuest) {
@@ -226,8 +219,6 @@ export function usePmsFolioAndRackActions(base: any) {
       roomNotes: deepCloneRackData(liveNotes),
       pendingStatusLogs: [],
       pendingAuditLogs: [],
-      pendingWhatsApps: [],
-      pendingExternalWhatsApps: [],
     });
     setPostServiceNote("");
     setPostAmount("");
@@ -603,9 +594,6 @@ export function usePmsFolioAndRackActions(base: any) {
           ...prev,
         ]);
       }
-      for (const wa of rackOperationDraft.pendingWhatsApps) {
-        dispatchWhatsAppNotification(wa);
-      }
 
       const savedRoomNotes = {
         teknikNotes: cleanTeknik,
@@ -626,8 +614,6 @@ export function usePmsFolioAndRackActions(base: any) {
         roomNotes: deepCloneRackData(savedRoomNotes),
         pendingStatusLogs: [],
         pendingAuditLogs: [],
-        pendingWhatsApps: [],
-        pendingExternalWhatsApps: [],
       });
 
       setBannerMsg({
@@ -794,8 +780,6 @@ export function usePmsFolioAndRackActions(base: any) {
         roomNotes: deepCloneRackData(snap.roomNotes),
         pendingStatusLogs: [],
         pendingAuditLogs: [],
-        pendingWhatsApps: [],
-        pendingExternalWhatsApps: [],
       });
       if (snap.guest) {
         const g = snap.guest;
@@ -1086,7 +1070,9 @@ export function usePmsFolioAndRackActions(base: any) {
     }
 
     const trimmedNote = serviceNoteInput.trim();
-    const numericAmount = Math.round(Number(amountInput));
+    const eurAmount = Number(Number(amountInput).toFixed(2));
+    const latestEodEurRate = Number(exchangeRates?.EUR) > 0 ? Number(exchangeRates.EUR) : 36.5;
+    const numericAmount = Math.round(eurAmount * latestEodEurRate);
 
     if (!trimmedNote) {
       setErrorPopup({
@@ -1096,10 +1082,10 @@ export function usePmsFolioAndRackActions(base: any) {
       return;
     }
 
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    if (!Number.isFinite(eurAmount) || eurAmount <= 0 || !Number.isFinite(numericAmount) || numericAmount <= 0) {
       setErrorPopup({
         title: "GEÇERSİZ BEDEL",
-        message: "Lütfen POST işlemi için 0 TL'den büyük geçerli bir bedel girin (örn: 2400 veya 3600).",
+        message: "Lütfen POST işlemi için 0 €'dan büyük geçerli bir Euro bedeli girin (örn: 15 veya 24.50).",
       });
       return;
     }
@@ -1110,6 +1096,7 @@ export function usePmsFolioAndRackActions(base: any) {
       id: `POST-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       serviceNote: trimmedNote.toLocaleUpperCase("tr-TR"),
       amount: numericAmount,
+      eurAmount,
       postedAt: formatNowTimestamp(systemToday),
       postedBy: roleCfg.shortLabel,
       folioBucket: bucket,
@@ -1131,38 +1118,6 @@ export function usePmsFolioAndRackActions(base: any) {
       rackModalRoomNumber &&
       rackOperationDraft?.guest?.id === reservation.id
     ) {
-      let waPayload:
-        | {
-            group: WhatsAppTargetGroup;
-            roomNumber?: string;
-            title: string;
-            message: string;
-            resCode?: string;
-            guestName?: string;
-          }
-        | undefined;
-      const noteLower = trimmedNote.toLocaleLowerCase("tr-TR");
-      const isLaundry = /(?:laundry|çamaşır|yıkama|ütü|kuru temizleme)/i.test(noteLower);
-      const isFbOrMinibar = /(?:minibar|yemek|içecek|kahvaltı|restaurant|bar|su|kola|kahve|çay|f&b|oda servisi)/i.test(noteLower);
-      if (isLaundry) {
-        waPayload = {
-          group: "HK_GRUBU",
-          roomNumber: reservation.roomNumber || undefined,
-          title: "ÇAMAŞIRHANE (LAUNDRY) HİZMETİ",
-          message: `${trimmedNote} — Tutar: ${numericAmount.toLocaleString("tr-TR")} TL`,
-          resCode: reservation.resCode,
-          guestName: `${reservation.firstName} ${reservation.lastName}`,
-        };
-      } else if (isFbOrMinibar) {
-        waPayload = {
-          group: "FB_GRUBU",
-          roomNumber: reservation.roomNumber || undefined,
-          title: "F&B / MİNİBAR HİZMETİ",
-          message: `${trimmedNote} — Tutar: ${numericAmount.toLocaleString("tr-TR")} TL`,
-          resCode: reservation.resCode,
-          guestName: `${reservation.firstName} ${reservation.lastName}`,
-        };
-      }
 
       setRackOperationDraft((prev) =>
         prev && prev.guest?.id === reservation.id
@@ -1174,9 +1129,6 @@ export function usePmsFolioAndRackActions(base: any) {
                 totalAmount: nextTotal,
                 paymentStatus: nextPaymentStatus,
               },
-              pendingWhatsApps: waPayload
-                ? [...prev.pendingWhatsApps, waPayload]
-                : prev.pendingWhatsApps,
             }
           : prev
       );
@@ -1216,23 +1168,7 @@ export function usePmsFolioAndRackActions(base: any) {
       const isFbOrMinibar = /(?:minibar|yemek|içecek|kahvaltı|restaurant|bar|su|kola|kahve|çay|f&b|oda servisi)/i.test(noteLower);
 
       if (isLaundry) {
-        dispatchWhatsAppNotification({
-          group: "HK_GRUBU",
-          roomNumber: reservation.roomNumber || undefined,
-          title: "ÇAMAŞIRHANE (LAUNDRY) HİZMETİ",
-          message: `${trimmedNote} — Tutar: ${numericAmount.toLocaleString("tr-TR")} TL`,
-          resCode: reservation.resCode,
-          guestName: `${reservation.firstName} ${reservation.lastName}`,
-        });
       } else if (isFbOrMinibar) {
-        dispatchWhatsAppNotification({
-          group: "FB_GRUBU",
-          roomNumber: reservation.roomNumber || undefined,
-          title: "F&B / MİNİBAR HİZMETİ",
-          message: `${trimmedNote} — Tutar: ${numericAmount.toLocaleString("tr-TR")} TL`,
-          resCode: reservation.resCode,
-          guestName: `${reservation.firstName} ${reservation.lastName}`,
-        });
       }
 
       setBannerMsg({
@@ -2074,8 +2010,7 @@ export function usePmsFolioAndRackActions(base: any) {
     roomNumber: string,
     type: RoomRequestDepartment,
     val: string,
-    explicitWakeupTime?: string,
-    options?: { immediateWhatsApp?: boolean }
+    explicitWakeupTime?: string
   ): Promise<boolean> => {
     if (!roomNumber || !currentUser) return false;
     const isInRackDraft =
@@ -2133,25 +2068,7 @@ export function usePmsFolioAndRackActions(base: any) {
       [noteField]: [...lists[noteField], newEntry],
     };
 
-    const targetGrp: WhatsAppTargetGroup =
-      type === "resepsiyon" ? "RESEPSIYON_GRUBU" : "HK_GRUBU";
-    const noteTitle =
-      type === "hk"
-        ? "HK TALEP / NOTU"
-        : type === "teknik"
-          ? "TEKNİK TALEP"
-          : "RESEPSİYON NOTU / TALEBİ";
-    const targetPhone =
-      type === "teknik"
-        ? whatsappTechPhone || whatsappGroupPhone
-        : whatsappGroupPhone;
-    const queueGroupId = type === "teknik" ? waSettings.teknikGroupId : type === "hk" ? waSettings.hkGroupId : waSettings.resepsiyonGroupId;
-    const queueGuest = reservations.find((r) => r.lifecycle === "INHOUSE" && r.roomNumber === roomNumber);
-    const queueMessage = "*[" + noteTitle + "]*\nOda: " + roomNumber + (queueGuest ? " (" + queueGuest.firstName + " " + queueGuest.lastName + " - " + queueGuest.resCode + ")" : "") + "\nNot: " + trimmedVal;
-    void setDoc(doc(collection(db, "whatsapp_queue")), { roomNumber, department: type, groupId: (queueGroupId || "").trim(), note: trimmedVal.slice(0, 500), message: queueMessage, guestName: queueGuest ? queueGuest.firstName + " " + queueGuest.lastName : "", resCode: queueGuest?.resCode || "", status: "pending", createdBy: currentUser.email || "", createdAt: serverTimestamp() }).catch((err) => console.warn("whatsapp_queue hatasi:", err));
-
     if (isInRackDraft) {
-      const draftGuest = rackOperationDraft.guest;
       setRackOperationDraft((prev) =>
         prev && prev.roomNumber === roomNumber
           ? {
@@ -2161,38 +2078,9 @@ export function usePmsFolioAndRackActions(base: any) {
                 hkNotes: nextLists.hkNotes,
                 resepsiyonNotes: nextLists.resepsiyonNotes,
               },
-              pendingWhatsApps:
-                trimmedVal && !options?.immediateWhatsApp
-                  ? [
-                      ...prev.pendingWhatsApps,
-                      {
-                        group: targetGrp,
-                        roomNumber,
-                        title: noteTitle,
-                        message: trimmedVal,
-                        resCode: draftGuest?.resCode,
-                        guestName: draftGuest
-                          ? `${draftGuest.firstName} ${draftGuest.lastName}`
-                          : undefined,
-                      },
-                    ]
-                  : prev.pendingWhatsApps,
             }
           : prev
       );
-      if (trimmedVal && options?.immediateWhatsApp) {
-        dispatchWhatsAppNotification({
-          group: targetGrp,
-          roomNumber,
-          title: noteTitle,
-          message: trimmedVal,
-          resCode: draftGuest?.resCode,
-          guestName: draftGuest
-            ? `${draftGuest.firstName} ${draftGuest.lastName}`
-            : undefined,
-          phoneOverride: targetPhone,
-        });
-      }
       return true;
     }
 
@@ -2213,15 +2101,6 @@ export function usePmsFolioAndRackActions(base: any) {
 
       if (trimmedVal) {
         const inhouseRes = reservations.find((r) => r.lifecycle === "INHOUSE" && r.roomNumber === roomNumber);
-        dispatchWhatsAppNotification({
-          group: targetGrp,
-          roomNumber,
-          title: noteTitle,
-          message: trimmedVal,
-          resCode: inhouseRes?.resCode,
-          guestName: inhouseRes ? `${inhouseRes.firstName} ${inhouseRes.lastName}` : undefined,
-          phoneOverride: targetPhone,
-        });
       }
       return true;
     } catch (err) {
@@ -2268,10 +2147,6 @@ export function usePmsFolioAndRackActions(base: any) {
     };
 
     if (isInRackDraft) {
-      const targetGrp: WhatsAppTargetGroup =
-        type === "resepsiyon" ? "RESEPSIYON_GRUBU" : "HK_GRUBU";
-      const matchingNote = updatedList.find((i) => i.id === noteId);
-      const draftGuest = rackOperationDraft.guest;
       setRackOperationDraft((prev) =>
         prev && prev.roomNumber === roomNumber
           ? {
@@ -2281,21 +2156,6 @@ export function usePmsFolioAndRackActions(base: any) {
                 hkNotes: nextLists.hkNotes,
                 resepsiyonNotes: nextLists.resepsiyonNotes,
               },
-              pendingWhatsApps: nextSolvedState
-                ? [
-                    ...prev.pendingWhatsApps,
-                    {
-                      group: targetGrp,
-                      roomNumber,
-                      title: "TALEP ÇÖZÜLDÜ (SOLVED)",
-                      message: `${matchingNote?.text || "Not"} — Çözüldü`,
-                      resCode: draftGuest?.resCode,
-                      guestName: draftGuest
-                        ? `${draftGuest.firstName} ${draftGuest.lastName}`
-                        : undefined,
-                    },
-                  ]
-                : prev.pendingWhatsApps,
             }
           : prev
       );
@@ -2313,14 +2173,6 @@ export function usePmsFolioAndRackActions(base: any) {
         const targetGrp = type === "resepsiyon" ? "RESEPSIYON_GRUBU" : "HK_GRUBU";
         const matchingNote = updatedList.find((i) => i.id === noteId);
         const inhouseRes = reservations.find((r) => r.lifecycle === "INHOUSE" && r.roomNumber === roomNumber);
-        dispatchWhatsAppNotification({
-          group: targetGrp,
-          roomNumber,
-          title: "TALEP ÇÖZÜLDÜ (SOLVED)",
-          message: `${matchingNote?.text || "Not"} — Çözüldü`,
-          resCode: inhouseRes?.resCode,
-          guestName: inhouseRes ? `${inhouseRes.firstName} ${inhouseRes.lastName}` : undefined,
-        });
       }
       setBannerMsg({
         type: "info",
@@ -2421,21 +2273,6 @@ export function usePmsFolioAndRackActions(base: any) {
         const updatedList = lists[noteField].map((item) =>
           item.solved ? item : { ...item, solved: true, solvedAt: now }
         );
-        const targetGrp: WhatsAppTargetGroup =
-          type === "resepsiyon" ? "RESEPSIYON_GRUBU" : "HK_GRUBU";
-        const draftGuest = rackOperationDraft.guest;
-        const addedWa = lists[noteField]
-          .filter((item) => !item.solved)
-          .map((item) => ({
-            group: targetGrp,
-            roomNumber: rackModalRoomNumber,
-            title: "TALEP ÇÖZÜLDÜ (SOLVED)",
-            message: `${item.text} — Çözüldü`,
-            resCode: draftGuest?.resCode,
-            guestName: draftGuest
-              ? `${draftGuest.firstName} ${draftGuest.lastName}`
-              : undefined,
-          }));
         setRackOperationDraft((prev) =>
           prev && prev.roomNumber === rackModalRoomNumber
             ? {
@@ -2444,7 +2281,6 @@ export function usePmsFolioAndRackActions(base: any) {
                   ...prev.roomNotes,
                   [noteField]: updatedList,
                 },
-                pendingWhatsApps: [...prev.pendingWhatsApps, ...addedWa],
               }
             : prev
         );
@@ -2481,14 +2317,6 @@ export function usePmsFolioAndRackActions(base: any) {
         const inhouseRes = reservations.find((r) => r.lifecycle === "INHOUSE" && r.roomNumber === rackModalRoomNumber);
         for (const item of lists[noteField]) {
           if (!item.solved) {
-            dispatchWhatsAppNotification({
-              group: targetGrp,
-              roomNumber: rackModalRoomNumber,
-              title: "TALEP ÇÖZÜLDÜ (SOLVED)",
-              message: `${item.text} — Çözüldü`,
-              resCode: inhouseRes?.resCode,
-              guestName: inhouseRes ? `${inhouseRes.firstName} ${inhouseRes.lastName}` : undefined,
-            });
           }
         }
         setBannerMsg({

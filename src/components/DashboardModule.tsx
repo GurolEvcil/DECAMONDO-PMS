@@ -1,7 +1,7 @@
-import { TcmbRatesWidget } from "./TcmbRatesWidget";
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { addDaysISO } from "../App";
 import {
   TrendingUp,
   CalendarDays,
@@ -11,12 +11,33 @@ import {
   ArrowRight,
   UserCheck,
   Wrench,
+  GripVertical,
+  RotateCcw,
+  SlidersHorizontal,
+  Check,
 } from "lucide-react";
 import RoomStatusSummaryWidget from "./RoomStatusSummaryWidget";
 import {
+  COL_SPAN_CLASS,
+  DASHBOARD_WIDGET_LABELS,
+  DEFAULT_DASHBOARD_LAYOUT,
+  WIDGET_SPAN_OPTIONS,
+  dropWidgetIntoEmptySpace,
+  loadDashboardLayout,
+  packWidgetsIntoRows,
+  saveDashboardLayout,
+  swapWidgetsAdaptively,
+  type DashboardWidgetId,
+  type DashboardWidgetLayoutItem,
+  type WidgetColSpan,
+} from "../utils/dashboardLayout";
+import {
   ResponsiveContainer,
   ComposedChart,
+  BarChart,
   Bar,
+  LabelList,
+  ReferenceLine,
   Line,
   XAxis,
   YAxis,
@@ -141,6 +162,35 @@ export default function DashboardModule({
   roomRequests,
 }: DashboardModuleProps) {
   const totalRooms = rooms.length || 20;
+
+  const [widgetLayout, setWidgetLayout] = useState<DashboardWidgetLayoutItem[]>(() =>
+    loadDashboardLayout()
+  );
+  const [isLayoutEditMode, setIsLayoutEditMode] = useState(false);
+  const [availabilityListMode, setAvailabilityListMode] = useState(false);
+  const [draggingWidgetId, setDraggingWidgetId] = useState<DashboardWidgetId | null>(null);
+  const [dragOverTarget, setDragOverTarget] = useState<string | null>(null);
+
+  const updateLayout = (
+    updater: (prev: DashboardWidgetLayoutItem[]) => DashboardWidgetLayoutItem[]
+  ) => {
+    setWidgetLayout((prev) => {
+      const next = updater(prev);
+      saveDashboardLayout(next);
+      return next;
+    });
+  };
+
+  const handleSetWidgetSpan = (id: DashboardWidgetId, colSpan: WidgetColSpan) => {
+    updateLayout((prev) => prev.map((w) => (w.id === id ? { ...w, colSpan } : w)));
+  };
+
+  const handleResetLayout = () => {
+    setWidgetLayout(DEFAULT_DASHBOARD_LAYOUT);
+    saveDashboardLayout(DEFAULT_DASHBOARD_LAYOUT);
+  };
+
+  const packedRows = useMemo(() => packWidgetsIntoRows(widgetLayout), [widgetLayout]);
 
   const maintenanceStats = useMemo(() => {
     const reqMap = roomRequests || {};
@@ -457,11 +507,13 @@ export default function DashboardModule({
     return weeks;
   }, [reservations, systemToday, totalRooms, stats.blockedCount]);
 
-  return (
-    <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-      <div className="lg:col-span-9 flex flex-col gap-4">
-        {/* YÖNETİCİ SAĞLIK KONTROLÜ & GÜNLÜK KPI ÖZETİ SATIRI */}
-        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white rounded-[var(--pms-radius)] p-4 shadow-md flex flex-wrap items-center justify-between gap-4">
+  const renderWidgetBody = (widgetId: DashboardWidgetId): ReactNode => {
+    switch (widgetId) {
+      case "kpi_summary":
+        return (
+          <div className="flex flex-col gap-4 h-full">
+            {/* YÖNETİCİ SAĞLIK KONTROLÜ & GÜNLÜK KPI ÖZETİ SATIRI */}
+            <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white rounded-[var(--pms-radius)] p-4 shadow-md flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300 shrink-0">
               <TrendingUp className="w-5 h-5" />
@@ -596,16 +648,22 @@ export default function DashboardModule({
             </div>
           </button>
         </div>
+          </div>
+        );
 
-        <RoomStatusSummaryWidget
-          rooms={rooms}
-          reservations={reservations}
-          categories={categories}
-          systemToday={systemToday}
-        />
+      case "room_status":
+        return (
+          <RoomStatusSummaryWidget
+            rooms={rooms}
+            reservations={reservations}
+            categories={categories}
+            systemToday={systemToday}
+          />
+        );
 
-        {/* SON 7 GÜN DOLULUK ORANI (%) vs ADR (₺) KARŞILAŞTIRMA GRAFİĞİ */}
-        <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3 transition-colors">
+      case "chart_7d":
+        return (
+          <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3 transition-colors h-full">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
             <div className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-sky-600" />
@@ -750,9 +808,11 @@ export default function DashboardModule({
             </ResponsiveContainer>
           </div>
         </div>
+        );
 
-        {/* HAFTALIK DOLULUK SEZONAL TREND GRAFİĞİ (GERÇEKLEŞEN vs PROJEKE) */}
-        <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3 transition-colors">
+      case "chart_weekly":
+        return (
+          <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3 transition-colors h-full">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-emerald-600" />
@@ -856,9 +916,11 @@ export default function DashboardModule({
             </ResponsiveContainer>
           </div>
         </div>
+        );
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs transition-colors">
+      case "current_status":
+        return (
+          <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs transition-colors h-full">
             <h3 className="font-extrabold text-slate-800 text-xs mb-3 pb-2 border-b border-slate-200">
               Şimdiki Durum
             </h3>
@@ -935,78 +997,145 @@ export default function DashboardModule({
               </tbody>
             </table>
           </div>
+        );
 
-          <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col justify-between gap-4 transition-colors">
-            <div>
-              <h3 className="font-extrabold text-slate-800 text-xs mb-2 pb-1.5 border-b border-slate-200 flex items-center gap-1.5">
-                <PieChartIcon className="w-3.5 h-3.5 text-sky-600" />
-                Oda Durumu ({totalRooms} Oda)
-              </h3>
-              <div className="flex items-center justify-around gap-3 pt-1">
-                <div
-                  className="w-24 h-24 rounded-full shrink-0 border border-slate-200 shadow-inner"
-                  style={{
-                    background: `conic-gradient(
-                      #1e293b 0deg ${occDeg}deg,
-                      #38bdf8 ${occDeg}deg ${occDeg + availDeg}deg,
-                      #f43f5e ${occDeg + availDeg}deg 360deg
-                    )`,
-                  }}
-                />
-                <div className="flex flex-col gap-1.5 text-[11px] font-semibold">
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-xs bg-slate-800 inline-block" />
-                    <span>Dolu Oda ({stats.inhouseNow})</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-xs bg-sky-400 inline-block" />
-                    <span>Müsait Oda ({stats.availableCleanCount})</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-xs bg-rose-500 inline-block" />
-                    <span>Blokajlı / OOO ({stats.blockedCount})</span>
-                  </div>
-                </div>
+      case "room_pie": {
+        const blokCount = rooms.filter((r) => r.physicalStatus === "OUT_OF_ORDER").length;
+        const kapaliCount = rooms.filter((r) => r.physicalStatus === "CLOSED_TO_SALES").length;
+        const sellableBase = Math.max(0, totalRooms - blokCount - kapaliCount);
+        const availSeries = Array.from({ length: 10 }, (_, idx) => {
+          const dISO = addDaysISO(systemToday, idx);
+          const [, mm, dd] = dISO.split("-");
+          const doluCount = reservations.filter(
+            (r) =>
+              (r.lifecycle === "INHOUSE" || r.lifecycle === "CONFIRMED") &&
+              r.checkIn <= dISO &&
+              r.checkOut > dISO
+          ).length;
+          const musaitCount = sellableBase - doluCount;
+          return {
+            dateISO: dISO,
+            label: `${dd}.${mm}`,
+            doluOda: doluCount,
+            musaitOda: musaitCount,
+            blokOda: blokCount,
+            kapaliOda: kapaliCount,
+          };
+        });
+
+        return (
+          <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3 transition-colors h-full">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-slate-700" />
+                <h3 className="font-extrabold text-slate-800 text-xs">
+                  Müsaitlik ({totalRooms} Oda · 10 Günlük Görünüm)
+                </h3>
               </div>
+
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[11px] font-bold text-slate-700">
+                <span className="relative inline-flex items-center">
+                  <input
+                    type="checkbox"
+                    checked={availabilityListMode}
+                    onChange={(e) => setAvailabilityListMode(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <span className="w-9 h-5 bg-slate-300 peer-checked:bg-sky-600 rounded-full transition-colors" />
+                  <span className="absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full shadow-xs transition-transform peer-checked:translate-x-4" />
+                </span>
+                <span>Liste Görünümü</span>
+              </label>
             </div>
 
-            <div className="pt-2 border-t border-slate-100">
-              <h4 className="font-bold text-slate-700 text-[11px] mb-2 text-center">
-                Temizlik & Bakım Durumu
-              </h4>
-              <div className="flex items-center justify-around gap-3">
-                <div
-                  className="w-24 h-24 rounded-full shrink-0 border border-slate-200 shadow-inner"
-                  style={{
-                    background: `conic-gradient(
-                      #10b981 0deg ${cleanDeg}deg,
-                      #f59e0b ${cleanDeg}deg ${cleanDeg + dirtyDeg}deg,
-                      #94a3b8 ${cleanDeg + dirtyDeg}deg 360deg
-                    )`,
-                  }}
-                />
-                <div className="flex flex-col gap-1.5 text-[11px] font-semibold">
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-xs bg-emerald-500 inline-block" />
-                    <span>Clean ({stats.cleanRoomsCount})</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-xs bg-amber-500 inline-block" />
-                    <span>Dirty ({stats.dirtyRoomsCount})</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-xs bg-slate-400 inline-block" />
-                    <span>Out of Order / Closed ({stats.blockedCount})</span>
-                  </div>
+            {!availabilityListMode ? (
+              <>
+                <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] font-semibold text-slate-700">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-6 h-3 rounded-xs bg-[#a5e3ff] border border-[#38bdf8] inline-block" />
+                    Dolu Oda
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-6 h-3 rounded-xs bg-[#fef9b8] border border-[#eab308] inline-block" />
+                    Müsait Oda
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-6 h-3 rounded-xs bg-[#c9b6e4] border border-[#8b5cf6] inline-block" />
+                    Blok Oda
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-6 h-3 rounded-xs bg-[#4b5563] border border-[#1f2937] inline-block" />
+                    Kapalı Oda
+                  </span>
                 </div>
+
+                <div className="w-full h-[250px] min-w-0">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={availSeries} stackOffset="sign" margin={{ top: 12, right: 12, left: -16, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#475569", fontWeight: 700 }} axisLine={{ stroke: "#cbd5e1" }} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#64748b", fontFamily: "JetBrains Mono, monospace" }} axisLine={false} tickLine={false} />
+                      <ReferenceLine y={0} stroke="#94a3b8" />
+                      <Tooltip
+                        contentStyle={{ fontSize: "11px", borderRadius: "6px" }}
+                        formatter={(val: unknown, name: unknown) => [`${val} Oda`, String(name)]}
+                      />
+                      <Bar dataKey="doluOda" name="Dolu Oda" stackId="avail" fill="#a5e3ff" stroke="#38bdf8" strokeWidth={1.5} barSize={36}>
+                        <LabelList dataKey="doluOda" position="center" style={{ fontSize: 11, fontWeight: 700, fill: "#0f172a" }} />
+                      </Bar>
+                      <Bar dataKey="musaitOda" name="Müsait Oda" stackId="avail" fill="#fef9b8" stroke="#eab308" strokeWidth={1.5} barSize={36}>
+                        <LabelList dataKey="musaitOda" position="center" style={{ fontSize: 11, fontWeight: 700, fill: "#0f172a" }} />
+                      </Bar>
+                      <Bar dataKey="blokOda" name="Blok Oda" stackId="avail" fill="#c9b6e4" stroke="#8b5cf6" strokeWidth={1.5} barSize={36}>
+                        <LabelList dataKey="blokOda" position="center" formatter={(v: unknown) => (Number(v) > 0 ? String(v) : "")} style={{ fontSize: 11, fontWeight: 700, fill: "#0f172a" }} />
+                      </Bar>
+                      <Bar dataKey="kapaliOda" name="Kapalı Oda" stackId="avail" fill="#4b5563" stroke="#1f2937" strokeWidth={1.5} barSize={36}>
+                        <LabelList dataKey="kapaliOda" position="center" formatter={(v: unknown) => (Number(v) > 0 ? String(v) : "")} style={{ fontSize: 11, fontWeight: 700, fill: "#ffffff" }} />
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 border-b border-slate-200 text-[11px] font-bold text-slate-600">
+                      <th className="py-2 px-3">Tarih</th>
+                      <th className="py-2 px-3 text-right">Dolu Oda</th>
+                      <th className="py-2 px-3 text-right">Müsait Oda</th>
+                      <th className="py-2 px-3 text-right">Blok Oda (OOO)</th>
+                      <th className="py-2 px-3 text-right">Kapalı Oda (CTS)</th>
+                      <th className="py-2 px-3 text-right">Doluluk (%)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                    {availSeries.map((row) => {
+                      const pct = sellableBase > 0 ? Math.round((row.doluOda / sellableBase) * 100) : 0;
+                      return (
+                        <tr key={row.dateISO} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 font-bold text-slate-800">{row.label}</td>
+                          <td className="py-2 px-3 text-right font-extrabold text-sky-700">{row.doluOda}</td>
+                          <td className={`py-2 px-3 text-right font-extrabold ${row.musaitOda < 0 ? "text-rose-600" : "text-amber-700"}`}>
+                            {row.musaitOda}
+                          </td>
+                          <td className="py-2 px-3 text-right text-violet-700 font-bold">{row.blokOda}</td>
+                          <td className="py-2 px-3 text-right text-slate-700 font-bold">{row.kapaliOda}</td>
+                          <td className="py-2 px-3 text-right font-extrabold text-emerald-700">%{pct}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            </div>
+            )}
           </div>
-        </div>
+        );
+      }
 
-
-
-        <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3 transition-colors">
+      case "maintenance_insights":
+        return (
+          <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 shadow-2xs flex flex-col gap-3 transition-colors h-full">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
             <h3 className="font-extrabold text-slate-800 text-xs flex items-center gap-1.5">
               <Wrench className="w-4 h-4 text-sky-600" />
@@ -1129,10 +1258,11 @@ export default function DashboardModule({
             </div>
           </div>
         </div>
-      </div>
+        );
 
-      <div className="lg:col-span-3 flex flex-col gap-4">
-        <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 text-center shadow-2xs transition-colors">
+      case "calendar_card":
+        return (
+          <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-4 text-center shadow-2xs transition-colors h-full flex flex-col justify-center">
           <div className="flex items-center justify-center gap-1 text-slate-500 font-semibold capitalize">
             <CalendarDays className="w-3.5 h-3.5 text-sky-600" />
             <span>{monthName}</span>
@@ -1142,8 +1272,11 @@ export default function DashboardModule({
           </div>
           <div className="text-xs font-semibold text-slate-400 font-mono">{yearNumber}</div>
         </div>
+        );
 
-        <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-3.5 shadow-2xs text-xs transition-colors">
+      case "tcmb_rates":
+        return (
+          <div className="bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] p-3.5 shadow-2xs text-xs transition-colors h-full">
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200">
             <div>
               <span className="font-extrabold text-slate-800 flex items-center gap-1">
@@ -1246,6 +1379,248 @@ export default function DashboardModule({
             </tbody>
           </table>
         </div>
+        );
+    }
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto w-full flex flex-col gap-3 text-xs">
+      {/* DASHBOARD WIDGET YERLEŞİM ARAÇ ÇUBUĞU */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] px-3 py-2 shadow-2xs">
+        <div className="flex items-center gap-2 text-[11px] text-slate-600">
+          <GripVertical className="w-3.5 h-3.5 text-slate-400" />
+          <span>
+            {isLayoutEditMode || draggingWidgetId
+              ? "Widget'ları sürükleyip başka bir widget üzerine veya satırdaki boş alana bırakın — çerçeve boyutu bırakılan alana göre otomatik uyarlanır."
+              : "Dashboard widget'larını başlık tutamacından sürükleyip bırakarak serbestçe konumlandırabilirsiniz."}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleResetLayout}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-[11px] cursor-pointer"
+            title="Widget sıralamasını ve boyutlarını varsayılana döndür"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>Varsayılan Düzen</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsLayoutEditMode((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded font-bold text-[11px] cursor-pointer transition-colors ${
+              isLayoutEditMode
+                ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                : "bg-slate-800 hover:bg-slate-900 text-white"
+            }`}
+          >
+            {isLayoutEditMode ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>Düzeni Kaydet & Kilitle</span>
+              </>
+            ) : (
+              <>
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Yerleşimi Düzenle</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* SERBEST 12-SÜTUNLU WIDGET GRİDİ */}
+      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {packedRows.map((row) => (
+          <div key={`row-group-${row.rowIndex}`} className="contents">
+            {row.items.map((item) => {
+              const isDragging = draggingWidgetId === item.id;
+              const isDropTarget = dragOverTarget === item.id && draggingWidgetId !== item.id;
+
+              return (
+                <div
+                  key={item.id}
+                  draggable={isLayoutEditMode}
+                  onDragStart={(e) => {
+                    setDraggingWidgetId(item.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", item.id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggingWidgetId(null);
+                    setDragOverTarget(null);
+                  }}
+                  onDragOver={(e) => {
+                    if (!draggingWidgetId || draggingWidgetId === item.id) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dragOverTarget !== item.id) {
+                      setDragOverTarget(item.id);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverTarget === item.id) {
+                      setDragOverTarget(null);
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const droppedId = (e.dataTransfer.getData("text/plain") ||
+                      draggingWidgetId) as DashboardWidgetId | null;
+                    if (droppedId && droppedId !== item.id) {
+                      updateLayout((prev) => swapWidgetsAdaptively(prev, droppedId, item.id));
+                    }
+                    setDraggingWidgetId(null);
+                    setDragOverTarget(null);
+                  }}
+                  className={`${COL_SPAN_CLASS[item.colSpan]} relative group flex flex-col transition-all ${
+                    isDragging ? "opacity-45 scale-[0.99]" : ""
+                  } ${
+                    isDropTarget
+                      ? "ring-2 ring-sky-500 ring-offset-2 rounded-[var(--pms-radius)]"
+                      : isLayoutEditMode
+                        ? "ring-1 ring-dashed ring-indigo-300 rounded-[var(--pms-radius)]"
+                        : ""
+                  }`}
+                >
+                  {/* Sürükle & Boyutlandır Üst Çubuğu */}
+                  <div
+                    draggable
+                    onDragStart={(e) => {
+                      e.stopPropagation();
+                      setDraggingWidgetId(item.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", item.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingWidgetId(null);
+                      setDragOverTarget(null);
+                    }}
+                    className={`flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 rounded-t-[var(--pms-radius)] border-x border-t border-slate-300 bg-slate-100/95 text-[10px] select-none cursor-grab active:cursor-grabbing transition-all ${
+                      isLayoutEditMode
+                        ? "opacity-100"
+                        : "opacity-0 group-hover:opacity-100 h-0 py-0 overflow-hidden border-0 group-hover:h-auto group-hover:py-1 group-hover:border-x group-hover:border-t"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 font-extrabold text-slate-700">
+                      <GripVertical className="w-3.5 h-3.5 text-slate-500" />
+                      <span>{DASHBOARD_WIDGET_LABELS[item.id]}</span>
+                      <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">
+                        {item.colSpan}/12
+                      </span>
+                    </div>
+
+                    {isLayoutEditMode && (
+                      <div className="flex items-center gap-1">
+                        {WIDGET_SPAN_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.span}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSetWidgetSpan(item.id, opt.span);
+                            }}
+                            className={`px-1.5 py-0.5 rounded font-mono font-bold text-[9px] cursor-pointer transition-colors ${
+                              item.colSpan === opt.span
+                                ? "bg-indigo-600 text-white"
+                                : "bg-white hover:bg-slate-200 text-slate-600 border border-slate-300"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-h-0">{renderWidgetBody(item.id)}</div>
+                </div>
+              );
+            })}
+
+            {/* SATIR SONUNDAKİ BOŞ ALAN ANALİZİ & OTOMATİK SIĞDIRMA DROP ALANI */}
+            {draggingWidgetId && row.remainingCols >= 2 && (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  const key = `empty-${row.rowIndex}`;
+                  if (dragOverTarget !== key) setDragOverTarget(key);
+                }}
+                onDragLeave={() => {
+                  const key = `empty-${row.rowIndex}`;
+                  if (dragOverTarget === key) setDragOverTarget(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const droppedId = (e.dataTransfer.getData("text/plain") ||
+                    draggingWidgetId) as DashboardWidgetId | null;
+                  if (droppedId) {
+                    updateLayout((prev) =>
+                      dropWidgetIntoEmptySpace(
+                        prev,
+                        droppedId,
+                        row.insertAtIndex,
+                        row.remainingCols as WidgetColSpan
+                      )
+                    );
+                  }
+                  setDraggingWidgetId(null);
+                  setDragOverTarget(null);
+                }}
+                className={`${COL_SPAN_CLASS[row.remainingCols as WidgetColSpan]} min-h-[110px] rounded-[var(--pms-radius)] border-2 border-dashed flex flex-col items-center justify-center p-3 text-center transition-all ${
+                  dragOverTarget === `empty-${row.rowIndex}`
+                    ? "border-emerald-500 bg-emerald-50/90 text-emerald-800 scale-[1.01]"
+                    : "border-sky-400/80 bg-sky-50/60 text-sky-700"
+                }`}
+              >
+                <span className="font-extrabold text-xs">
+                  Boş Alan ({row.remainingCols}/12 Sütun)
+                </span>
+                <span className="text-[10px] mt-1 opacity-85">
+                  Buraya bırakırsanız widget bu alana sığacak şekilde yeniden boyutlanır ve sabitlenir
+                </span>
+              </div>
+            )}
+          </div>
+        ))}
+
+        {/* EN ALTTA YENİ TAM SATIR DROP ALANI */}
+        {draggingWidgetId && (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (dragOverTarget !== "empty-bottom") setDragOverTarget("empty-bottom");
+            }}
+            onDragLeave={() => {
+              if (dragOverTarget === "empty-bottom") setDragOverTarget(null);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const droppedId = (e.dataTransfer.getData("text/plain") ||
+                draggingWidgetId) as DashboardWidgetId | null;
+              if (droppedId) {
+                updateLayout((prev) =>
+                  dropWidgetIntoEmptySpace(prev, droppedId, prev.length, 12)
+                );
+              }
+              setDraggingWidgetId(null);
+              setDragOverTarget(null);
+            }}
+            className={`lg:col-span-12 min-h-[68px] rounded-[var(--pms-radius)] border-2 border-dashed flex items-center justify-center p-3 text-center transition-all ${
+              dragOverTarget === "empty-bottom"
+                ? "border-emerald-500 bg-emerald-50/90 text-emerald-800"
+                : "border-slate-300 bg-slate-50/70 text-slate-500"
+            }`}
+          >
+            <span className="font-bold text-[11px]">
+              Yeni Satırda Tam Genişlik (12/12) Olarak En Alta Bırak
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

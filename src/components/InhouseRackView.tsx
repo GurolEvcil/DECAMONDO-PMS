@@ -72,6 +72,9 @@ export function InhouseRackView({ ctx }: { ctx: PmsControllerCtx }) {
     handleOpenRackCard,
     handleSaveRackCheckInPayment,
     handleSaveShiftReconciliation,
+    handleAddShiftNote,
+    handleToggleShiftNoteCompleted,
+    shiftNotesList,
     handleToggleRoomDirty,
     handleToggleRoomLock,
     onlyDirtyRack,
@@ -1064,6 +1067,9 @@ export function InhouseRackView({ ctx }: { ctx: PmsControllerCtx }) {
             formatTrDate={formatTrDate}
             reconciliations={shiftReconciliations}
             onSaveReconciliation={handleSaveShiftReconciliation}
+            shiftNotesList={shiftNotesList}
+            onAddShiftNote={handleAddShiftNote}
+            onToggleShiftNoteCompleted={handleToggleShiftNoteCompleted}
           />
         )}
 

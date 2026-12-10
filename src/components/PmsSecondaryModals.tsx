@@ -93,7 +93,6 @@ export function PmsSecondaryModals({ ctx }: { ctx: PmsControllerCtx }) {
     isSavingCompanyFolio,
     isSubmittingEarlyCheckOut,
     isSubmittingPhysicalStatus,
-    isWhatsappFeedOpen,
     moduleCounts,
     newReqDept,
     newReqText,
@@ -129,7 +128,6 @@ export function PmsSecondaryModals({ ctx }: { ctx: PmsControllerCtx }) {
     setFolioViewChoiceModal,
     setIsEodModalOpen,
     setIsRoomRequestModalOpen,
-    setIsWhatsappFeedOpen,
     setNewReqDept,
     setNewReqText,
     setNewReqWakeupTime,
@@ -149,8 +147,6 @@ export function PmsSecondaryModals({ ctx }: { ctx: PmsControllerCtx }) {
     tcmbRatesTable,
     voidModalTarget,
     voidReasonDraft,
-    whatsappGroupFeed,
-    whatsappGroupPhone
   } = ctx;
   return (
     <>
@@ -1068,82 +1064,6 @@ export function PmsSecondaryModals({ ctx }: { ctx: PmsControllerCtx }) {
         </div>
       )}
 
-      {/* WHATSAPP GRUP BİLDİRİM MERKEZİ MODALI (DeCamondo Bosphorus HK & FO & FB) */}
-      {isWhatsappFeedOpen && (
-        <div className="fixed inset-0 z-[95] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
-          <div className="bg-white rounded-2xl border-2 border-emerald-500 shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150">
-            <div className="bg-emerald-700 text-white px-5 py-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-white text-emerald-700 flex items-center justify-center shrink-0 font-black">
-                  💬
-                </div>
-                <div>
-                  <h2 className="text-sm font-black uppercase tracking-wider">
-                    WhatsApp Grubu: DeCamondo Bosphorus HK &amp; FO &amp; FB
-                  </h2>
-                  <p className="text-xs font-semibold text-emerald-100">
-                    Oda check-in ve check-out bildirimlerinin gruba iletilen canlı akışı
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsWhatsappFeedOpen(false)}
-                className="text-emerald-200 hover:text-white cursor-pointer p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 flex flex-col gap-3 overflow-y-auto bg-slate-50 flex-1">
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-950">
-                <b>Bilgi:</b> Sistem, otelde yapılan her <b>Check-In</b> ve <b>Check-Out</b> işleminde otomatik olarak bu gruba Housekeeping ve ön büro personeli için oda boşaltıldı/yerleşti bildirimi gönderir.
-              </div>
-
-              {whatsappGroupFeed.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col gap-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-black font-mono bg-emerald-100 text-emerald-900">
-                      {item.type === "CHECK_OUT" ? "🧹 ODA ÇIKIŞI (CHECK-OUT)" : "🛎️ YENİ GİRİŞ (CHECK-IN)"}
-                    </span>
-                    <span className="font-mono text-xs text-slate-500 font-semibold">
-                      {item.timestamp}
-                    </span>
-                  </div>
-                  <div className="whitespace-pre-wrap font-mono text-xs bg-slate-900 text-emerald-300 p-3 rounded-lg border border-slate-800">
-                    {item.text}
-                  </div>
-                  <div className="flex items-center justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        window.open(`https://wa.me/${whatsappGroupPhone}?text=${encodeURIComponent(item.text)}`, "_blank");
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer"
-                    >
-                      WhatsApp Web / wa.me ile Paylaş
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="px-5 py-3.5 bg-white border-t border-slate-200 flex items-center justify-end">
-              <button
-                type="button"
-                onClick={() => setIsWhatsappFeedOpen(false)}
-                className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-black text-xs tracking-wider uppercase cursor-pointer"
-              >
-                Kapat
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* "Talep Oluştur" Modal Penceresi (z-[70]) */}
       {isRoomRequestModalOpen && activeRackRoom && (
         <div className="fixed inset-0 z-[70] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 no-print">
@@ -1267,14 +1187,13 @@ export function PmsSecondaryModals({ ctx }: { ctx: PmsControllerCtx }) {
                   setRequestConfirmDialog({
                     isOpen: true,
                     title: "TALEBİ KAYDETMEK İSTER MİSİN?",
-                    description: `Oda ${activeRackRoom.roomNumber} için ${newReqDept.toUpperCase()} departmanına yeni talep/not kaydedilecek ve ilgili WhatsApp grubuna otomatik bildirilecektir.`,
+                    description: `Oda ${activeRackRoom.roomNumber} için ${newReqDept.toUpperCase()} departmanına yeni talep/not kaydedilecek olarak kaydedilecektir.`,
                     onConfirm: async () => {
                       const ok = await saveRoomNoteForRoom(
                         activeRackRoom.roomNumber,
                         newReqDept,
                         newReqText,
-                        newReqDept === "resepsiyon" ? newReqWakeupTime : undefined,
-                        { immediateWhatsApp: true }
+                        newReqDept === "resepsiyon" ? newReqWakeupTime : undefined
                       );
                       if (ok) {
                         setIsRoomRequestModalOpen(false);

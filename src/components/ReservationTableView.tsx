@@ -79,7 +79,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
     selectedDueOutIds,
     setDateFilter,
     setDueOutPaymentInputs,
-    setGuestHistoryOpen,
+    handleModuleChange,
     setGuestHistoryQuery,
     setHistoryStayModalRes,
     setOnlyMultiRoom,
@@ -96,7 +96,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
         {/* ================================================================ */}
         {/* MODÜL 1, 2, 4: TABLO GÖRÜNÜMÜ (RESERVATION / ARRIVALS / DUE OUTS) */}
         {/* ================================================================ */}
-        {["RESERVATION", "ARRIVALS", "DUE_OUTS", "CHECKED_OUT", "PAST_RESERVATIONS"].includes(
+        {["RESERVATION", "ARRIVALS", "DUE_OUTS", "CHECKED_OUT"].includes(
           activeModule
         ) && (
           <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 shadow-xs flex flex-col overflow-hidden">
@@ -156,7 +156,6 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                   {activeModule === "ARRIVALS" && "BUGÜN GİRİŞ YAPACAKLAR (ARRIVALS)"}
                   {activeModule === "DUE_OUTS" && "BUGÜN ÇIKIŞ YAPACAKLAR (DUE OUTS)"}
                   {activeModule === "CHECKED_OUT" && "ÇIKIŞ YAPMIŞ ODALAR (CHECKED OUT)"}
-                  {activeModule === "PAST_RESERVATIONS" && "GEÇMİŞ REZERVASYONLAR (PAST RESERVATIONS)"}
                 </h1>
                 <span className="text-xs text-slate-500 font-medium">
                   · {filteredTableRows.length} kayıt listeleniyor
@@ -171,11 +170,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={
-                      activeModule === "PAST_RESERVATIONS"
-                        ? "Oda No, İsim, PNR veya Tip ara..."
-                        : "İsim, Oda No, PNR veya Tip..."
-                    }
+                    placeholder="İsim, Oda No, PNR veya Tip..."
                     className="pl-8 pr-3 py-1.5 w-56 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-sky-600"
                   />
                 </div>
@@ -193,23 +188,6 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                       <option value="TODAY_IN">Bugün Giriş</option>
                       <option value="TODAY_OUT">Bugün Çıkış</option>
                       <option value="TOMORROW_IN">Yarın Giriş</option>
-                    </select>
-                  </div>
-                )}
-
-                {/* Arşiv Durum Filtresi (Sadece Past Reservations modülünde) */}
-                {activeModule === "PAST_RESERVATIONS" && (
-                  <div className="flex items-center gap-1 bg-white border border-slate-300 rounded-md px-2 py-1">
-                    <Filter className="w-3 h-3 text-slate-500" />
-                    <select
-                      value={pastStatusFilter}
-                      onChange={(e) => setPastStatusFilter(e.target.value as any)}
-                      className="text-xs font-semibold text-slate-700 bg-transparent focus:outline-none"
-                    >
-                      <option value="ALL">Tüm Arşiv (Tümü)</option>
-                      <option value="COMPLETED">Tamamlananlar (Geçmiş/Çıkış)</option>
-                      <option value="CANCELLED">İptal Edilenler</option>
-                      <option value="NO_SHOW">No-Show (Gelmedi)</option>
                     </select>
                   </div>
                 )}
@@ -448,12 +426,45 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                       </td>
                     </tr>
                   ) : (
-                    filteredTableRows.map((row) => {
+                    (() => {
+                      const MULTI_ROOM_STYLES = [
+                        "bg-violet-50/75 hover:bg-violet-100/70 border-l-4 border-l-violet-400",
+                        "bg-sky-50/75 hover:bg-sky-100/70 border-l-4 border-l-sky-400",
+                        "bg-amber-50/75 hover:bg-amber-100/70 border-l-4 border-l-amber-400",
+                        "bg-emerald-50/75 hover:bg-emerald-100/70 border-l-4 border-l-emerald-400",
+                        "bg-fuchsia-50/75 hover:bg-fuchsia-100/70 border-l-4 border-l-fuchsia-400",
+                      ];
+                      const guestCountMap = new Map<string, number>();
+                      if (activeModule === "RESERVATION") {
+                        filteredTableRows.forEach((r) => {
+                          const key = r.groupId
+                            ? `grp:${r.groupId}`
+                            : `guest:${`${r.firstName} ${r.lastName}`.trim().toLocaleLowerCase("tr-TR")}`;
+                          guestCountMap.set(key, (guestCountMap.get(key) || 0) + 1);
+                        });
+                      }
+                      const multiColorIdxMap = new Map<string, number>();
+                      let colorCounter = 0;
+
+                      return filteredTableRows.map((row) => {
                       const remaining = Math.max(0, row.totalAmount - row.paidAmount);
                       const payStyle = PAYMENT_BADGE_STYLES[row.paymentStatus];
                       const dueInputVal = dueOutPaymentInputs[row.id] ?? "";
                       const collectedNow = Number(dueInputVal) || 0;
                       const isCancelledOrNoShow = row.lifecycle === "CANCELLED" || row.lifecycle === "NO_SHOW";
+                      const multiKey = row.groupId
+                        ? `grp:${row.groupId}`
+                        : `guest:${`${row.firstName} ${row.lastName}`.trim().toLocaleLowerCase("tr-TR")}`;
+                      const isMultiRoomGuest =
+                        activeModule === "RESERVATION" && (guestCountMap.get(multiKey) || 0) > 1;
+                      let multiRowClass = "";
+                      if (isMultiRoomGuest) {
+                        if (!multiColorIdxMap.has(multiKey)) {
+                          multiColorIdxMap.set(multiKey, colorCounter % MULTI_ROOM_STYLES.length);
+                          colorCounter += 1;
+                        }
+                        multiRowClass = MULTI_ROOM_STYLES[multiColorIdxMap.get(multiKey)!];
+                      }
 
                       return (
                         <tr
@@ -466,14 +477,18 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                           title={
                             activeModule === "CHECKED_OUT"
                               ? "Oda kartını ve REINSTATE işlemini açmak için tıklayın"
-                              : undefined
+                              : isMultiRoomGuest
+                                ? "Aynı misafire ait çoklu oda rezervasyonu"
+                                : undefined
                           }
                           className={
                             isCancelledOrNoShow
                               ? "bg-rose-50 hover:bg-rose-100/80 border-l-4 border-l-rose-600 text-rose-950 transition-colors"
-                              : activeModule === "CHECKED_OUT"
-                                ? "hover:bg-emerald-50/70 transition-colors cursor-pointer"
-                                : "hover:bg-sky-50/40 transition-colors"
+                              : isMultiRoomGuest
+                                ? `${multiRowClass} transition-colors`
+                                : activeModule === "CHECKED_OUT"
+                                  ? "hover:bg-emerald-50/70 transition-colors cursor-pointer"
+                                  : "hover:bg-sky-50/40 transition-colors"
                           }
                         >
                           {activeModule === "DUE_OUTS" && (
@@ -577,7 +592,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setGuestHistoryQuery(`${row.firstName} ${row.lastName}`);
-                                setGuestHistoryOpen(true);
+                                handleModuleChange("GUEST_CRM");
                               }}
                               title="Misafir geçmişini ve önceki ziyaret notlarını görüntüle"
                               className="font-bold text-slate-900 hover:text-sky-700 hover:underline text-left cursor-pointer"
@@ -1082,7 +1097,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                                 </button>
                               )}
 
-                              {(activeModule === "PAST_RESERVATIONS" || row.lifecycle === "PAST") && (
+                              {(row.lifecycle === "PAST") && (
                                 <button
                                   type="button"
                                   onClick={() => setHistoryStayModalRes(row)}
@@ -1193,7 +1208,8 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                           </td>
                         </tr>
                       );
-                    })
+                    });
+                    })()
                   )}
                 </tbody>
               </table>

@@ -277,6 +277,7 @@ export default function RequestsModule({
               : [];
 
         items.forEach((entry) => {
+          if (entry.archivedAtDate) return;
           const isOver24h =
             dept === "teknik" &&
             !entry.solved &&

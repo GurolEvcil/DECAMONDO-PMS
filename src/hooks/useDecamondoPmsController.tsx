@@ -10,8 +10,6 @@ import {
   INITIAL_CATEGORIES,
   INITIAL_ROOMS,
   INITIAL_ROOM_REQUESTS,
-  buildInitialReservations,
-  buildReservationCreatePayload,
   buildRoomCreatePayload
 } from "../utils/pmsBootstrap";
 import {
@@ -20,6 +18,7 @@ import {
   onSnapshot,
   setDoc,
   updateDoc,
+  deleteDoc,
   writeBatch,
   serverTimestamp,
   deleteField,
@@ -81,6 +80,7 @@ import {
   type RatePlan,
   type RolePermissionsMap,
   type RoomGuestProfile,
+  type ShiftNoteItem,
   type ShiftReconciliationRecord
 } from "../types/pms";
 
@@ -99,7 +99,6 @@ import {
   type RackDisplayStatus,
   type RoomCategory,
   type RoomRequestDepartment,
-  type WhatsAppTargetGroup,
   type RoomNoteEntry,
   extractWakeupTimeFromNote,
   computeWakeupTargetTimestamp,
@@ -208,7 +207,16 @@ export function useDecamondoPmsController() {
           parsed.col6
         ) {
           const stripRemoved = (arr: TopBarItemId[]) =>
-            arr.filter((id) => (id as string) !== "ROOM_CALENDAR");
+            arr.filter(
+              (id) =>
+                (id as string) !== "ROOM_CALENDAR" &&
+                (id as string) !== "GUEST_HISTORY" &&
+                (id as string) !== "PAST_RESERVATIONS" &&
+                (id as string) !== "WHATSAPP_GROUP" &&
+                (id as string) !== "GROUP_RESERVATIONS" &&
+                (id as string) !== "THEME" &&
+                (id as string) !== "LOGOUT"
+            );
           const cleaned = {
             col1: stripRemoved(parsed.col1),
             col2: stripRemoved(parsed.col2),
@@ -235,13 +243,13 @@ export function useDecamondoPmsController() {
           if (!allItems.includes("PREVENTIVE_MAINTENANCE")) cleaned.col3.push("PREVENTIVE_MAINTENANCE");
           if (!allItems.includes("RATE_PLANS")) cleaned.col4.push("RATE_PLANS");
           if (!allItems.includes("CHANNEL_MANAGER")) cleaned.col4.push("CHANNEL_MANAGER");
-          if (!allItems.includes("WHATSAPP_GROUP")) cleaned.col1.push("WHATSAPP_GROUP");
+          if (!allItems.includes("AI_ASSISTANT")) cleaned.col1.push("AI_ASSISTANT");
           return cleaned;
         }
       }
     } catch {}
     return {
-      col1: ["DASHBOARD", "NEW_RESERVATION", "END_OF_DAY", "WHATSAPP_GROUP"],
+      col1: ["DASHBOARD", "NEW_RESERVATION", "END_OF_DAY", "AI_ASSISTANT"],
       col2: ["RESERVATION", "ARRIVALS", "INHOUSE_RACK", "DUE_OUTS", "CHECKED_OUT"],
       col3: [
         "ROOM_CHANGE",
@@ -251,15 +259,14 @@ export function useDecamondoPmsController() {
         "PREVENTIVE_MAINTENANCE",
       ],
       col4: [
-        "GROUP_RESERVATIONS",
         "MINIBAR_POS",
         "GUEST_CRM",
         "PROFILES",
         "RATE_PLANS",
         "CHANNEL_MANAGER",
       ],
-      col5: ["PAST_RESERVATIONS", "OCCUPANCY_REPORT", "SHIFT_HANDOVER", "RAPORLAR"],
-      col6: ["SETTINGS", "THEME", "GUEST_HISTORY", "LOGOUT"],
+      col5: ["OCCUPANCY_REPORT", "SHIFT_HANDOVER", "RAPORLAR"],
+      col6: ["SETTINGS"],
     };
   });
 
@@ -322,7 +329,7 @@ export function useDecamondoPmsController() {
     });
     setDraggedHeaderItem(null);
   };
-  const [currentUserRole, setCurrentUserRole] = useState<UserRole>("MANAGER");
+  const [currentUserRole, setCurrentUserRole] = useState<UserRole>("REZERVASYON");
   const [categories, setCategories] = useState<RoomCategory[]>(INITIAL_CATEGORIES);
   const [rooms, setRooms] = useState<HotelRoom[]>([]);
   const [reservations, setReservations] = useState<Reservation[]>([]);
@@ -360,6 +367,7 @@ export function useDecamondoPmsController() {
     },
   ]);
   const [shiftReconciliations, setShiftReconciliations] = useState<ShiftReconciliationRecord[]>([]);
+  const [shiftNotesList, setShiftNotesList] = useState<ShiftNoteItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [rolePermissions, setRolePermissions] = useState<RolePermissionsMap>(
     DEFAULT_ROLE_PERMISSIONS
@@ -422,102 +430,9 @@ export function useDecamondoPmsController() {
 
   const [showExtraModules] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<{ type: "error" | "info"; text: string } | null>(null);
-  const [whatsappGroupPhone] = useState<string>("905352107659");
-  const [whatsappTechPhone] = useState<string>("905352107659");
-  const [autoWhatsappShare] = useState<boolean>(true); const [staffOwnerEmail, setStaffOwnerEmail] = useState<string>(""); const [staffAssignments, setStaffAssignments] = useState<StaffRoleAssignment[]>([]); const [rolesLoaded, setRolesLoaded] = useState<boolean>(false); const [waSettings, setWaSettings] = useState({ teknikGroupId: "", hkGroupId: "", resepsiyonGroupId: "", bridgeEnabled: true }); const [waQueueStats, setWaQueueStats] = useState({ pending: 0, sent: 0, failed: 0 }); const [isSavingWaSettings, setIsSavingWaSettings] = useState<boolean>(false);
-
-  const [whatsappGroupFeed, setWhatsappGroupFeed] = useState<
-    Array<{
-      id: string;
-      type: WhatsAppTargetGroup | "CHECK_IN" | "CHECK_OUT";
-      roomNumber?: string;
-      guestName?: string;
-      resCode?: string;
-      text: string;
-      timestamp: string;
-    }>
-  >([
-    {
-      id: "WA-INIT-1",
-      type: "HK_GRUBU",
-      roomNumber: "4101",
-      guestName: "Ahmet Yılmaz",
-      resCode: "PNR-1024",
-      text: "*[House Keeping (HK) Grubu]*\n🏨 *Oda:* 4101 (Ahmet Yılmaz - PNR: PNR-1024)\n📌 *İşlem:* CHECK OUT YAPILDI\n📝 *Detay:* Oda boşaltıldı ve çıkış işlemi tamamlandı.\n🕒 *Saat:* 11:30\n\n_Bu mesaj DeCamondo Bosphorus Hotel PMS otelcilik yazılımından otomatik olarak iletilmiştir._",
-      timestamp: "Bugün 11:30",
-    },
-  ]);
-  const [isWhatsappFeedOpen, setIsWhatsappFeedOpen] = useState(false);
-
-  const dispatchWhatsAppNotification = ({
-    group,
-    roomNumber,
-    title,
-    message,
-    resCode,
-    guestName,
-    phoneOverride,
-  }: {
-    group: WhatsAppTargetGroup;
-    roomNumber?: string;
-    title: string;
-    message: string;
-    resCode?: string;
-    guestName?: string;
-    phoneOverride?: string;
-  }) => {
-    const groupTitle =
-      group === "HK_GRUBU"
-        ? "House Keeping (HK) Grubu"
-        : group === "RESEPSIYON_GRUBU"
-        ? "RESEPSİYON GRUBU"
-        : "F&B Grubu";
-    const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-    const roomPart = roomNumber ? `\n🏨 *Oda:* ${roomNumber}` : "";
-    const guestPart = guestName ? ` (${guestName}${resCode ? ` - PNR: ${resCode}` : ""})` : "";
-    const fullText = `*[${groupTitle}]*${roomPart}${guestPart}\n📌 *İşlem:* ${title}\n📝 *Detay:* ${message}\n🕒 *Saat:* ${nowStr}\n\n_Bu mesaj DeCamondo Bosphorus Hotel PMS otelcilik yazılımından otomatik olarak iletilmiştir._`;
-
-    const feedItem = {
-      id: `WA-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      type: group,
-      roomNumber,
-      guestName,
-      resCode,
-      text: fullText,
-      timestamp: `${formatTrDate(systemToday)} · ${nowStr}`,
-    };
-    setWhatsappGroupFeed((prev) => [feedItem, ...prev]);
-
-    if (autoWhatsappShare && !waSettings.bridgeEnabled) {
-      const phone = phoneOverride || whatsappGroupPhone || "905352107659";
-      window.open(
-        `https://wa.me/${phone}?text=${encodeURIComponent(fullText)}`,
-        "_blank"
-      );
-    }
-
-    setBannerMsg({
-      type: "info",
-      text: `WhatsApp bildirimi (${groupTitle}) gönderildi.`,
-    });
-  };
-
-  const sendCheckoutWhatsAppNotification = (roomNumber: string) => {
-    if (!roomNumber) return;
-    const res = resolvedReservations.find(
-      (r) =>
-        r.roomNumber === roomNumber &&
-        (r.lifecycle === "CHECKED_OUT" || r.lifecycle === "INHOUSE")
-    );
-    dispatchWhatsAppNotification({
-      group: "HK_GRUBU",
-      roomNumber,
-      title: "CHECK OUT YAPILDI",
-      message: "Oda boşaltıldı ve çıkış işlemi tamamlandı.",
-      resCode: res?.resCode,
-      guestName: res ? `${res.firstName} ${res.lastName}` : "Misafir",
-    });
-  };
+  const [staffOwnerEmail, setStaffOwnerEmail] = useState<string>("");
+  const [staffAssignments, setStaffAssignments] = useState<StaffRoleAssignment[]>([]);
+  const [rolesLoaded, setRolesLoaded] = useState<boolean>(false);
   // DUE OUTS ekranında her satır için "ÖDEME AL" kutusuna girilen anlık tutarlar
   const [dueOutPaymentInputs, setDueOutPaymentInputs] = useState<Record<string, string>>({});
   // INHOUSE / RACK odaları için birbirinden bağımsız Check-In günü döviz/TL ödeme taslakları
@@ -561,6 +476,7 @@ export function useDecamondoPmsController() {
         setMaintenanceTasks([]);
         setRatePlans([]);
         setShiftReconciliations([]);
+        setShiftNotesList([]);
         setAuditLogs([]);
         setRolePermissions(DEFAULT_ROLE_PERMISSIONS); setStaffOwnerEmail(""); setStaffAssignments([]); setRolesLoaded(false);
         setEodReports([]);
@@ -638,12 +554,6 @@ export function useDecamondoPmsController() {
             batch.set(
               doc(db, "rooms", rm.roomNumber),
               buildRoomCreatePayload(rm, currentUser.uid)
-            );
-          });
-          buildInitialReservations(realToday, seedYesterday, seedTomorrow, seedNext3Days).forEach((res) => {
-            batch.set(
-              doc(db, "reservations", res.id),
-              buildReservationCreatePayload(res, currentUser.uid)
             );
           });
           Object.entries(INITIAL_ROOM_REQUESTS).forEach(([roomNumber, req]) => {
@@ -946,7 +856,14 @@ export function useDecamondoPmsController() {
     const unsubReservations = onSnapshot(
       resQ,
       (snapshot) => {
+        const dummyDocs = snapshot.docs.filter((d) => d.id.startsWith("DUMMY-"));
+        if (dummyDocs.length > 0) {
+          dummyDocs.forEach((d) => {
+            void deleteDoc(d.ref).catch(() => {});
+          });
+        }
         const nextRes = snapshot.docs
+          .filter((d) => !d.id.startsWith("DUMMY-"))
           .map((d) => {
             const data = d.data();
             const rawLifecycle = String(data.lifecycle || "INHOUSE");
@@ -1526,12 +1443,11 @@ export function useDecamondoPmsController() {
             email: String(data.email || ""),
             passportOrId: String(data.passportOrId || ""),
             nationality: String(data.nationality || "TR"),
-            vipTier: (data.vipTier as GuestProfile["vipTier"]) || "STANDARD",
+            vipTier: (data.vipTier as string) === "BLACKLIST" ? "STANDARD" : ((data.vipTier as GuestProfile["vipTier"]) || "STANDARD"),
             preferredRoom: String(data.preferredRoom || ""),
             preferredFloor: String(data.preferredFloor || ""),
             pillowPreference: String(data.pillowPreference || ""),
             allergiesOrNotes: String(data.allergiesOrNotes || ""),
-            blacklistReason: String(data.blacklistReason || ""),
             updatedAtMs: Number(data.updatedAtMs) || 0,
           };
         });
@@ -1701,6 +1617,33 @@ export function useDecamondoPmsController() {
       (err) => handleFirestoreError(err, OperationType.LIST, "shift_reconciliations")
     );
 
+    const unsubShiftNotes = onSnapshot(
+      collection(db, "shift_notes"),
+      (snapshot) => {
+        const list: ShiftNoteItem[] = snapshot.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: String(data.id || d.id),
+              roomNumber: String(data.roomNumber || ""),
+              guestName: String(data.guestName || "—"),
+              note: String(data.note || ""),
+              completed: Boolean(data.completed),
+              archivedAtDate: data.archivedAtDate ? String(data.archivedAtDate) : undefined,
+              createdDate: String(data.createdDate || ""),
+              createdAt: String(data.createdAt || ""),
+              createdBy: String(data.createdBy || ""),
+              completedAt: data.completedAt ? String(data.completedAt) : undefined,
+              completedBy: data.completedBy ? String(data.completedBy) : undefined,
+              createdAtMs: Number(data.createdAtMs) || 0,
+            };
+          })
+          .sort((a, b) => b.createdAtMs - a.createdAtMs);
+        setShiftNotesList(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, "shift_notes")
+    );
+
     const unsubAuditLogs = onSnapshot(
       collection(db, "audit_logs"),
       (snapshot) => {
@@ -1726,7 +1669,7 @@ export function useDecamondoPmsController() {
       (err) => handleFirestoreError(err, OperationType.LIST, "audit_logs")
     );
 
-    const unsubRoles = onSnapshot(doc(db, "settings", "roles"), (snap) => { const userEmail = (currentUser.email || "").trim().toLowerCase(); if (snap.exists()) { const data = snap.data() as { ownerEmail?: string; members?: StaffRoleAssignment[] }; const owner = (data.ownerEmail || userEmail).trim().toLowerCase(); const rawMembers = Array.isArray(data.members) ? data.members : []; const normRole = (r: string): UserRole => (r === "ADMIN" ? "MANAGER" : (r as UserRole)); const hasOwner = rawMembers.some((m) => m.email?.trim().toLowerCase() === owner); const normalizedMembers: StaffRoleAssignment[] = hasOwner ? rawMembers.map((m) => m.email.trim().toLowerCase() === owner ? { ...m, email: owner, role: "MANAGER" as UserRole } : { ...m, email: m.email.trim().toLowerCase(), role: normRole(String(m.role)) }) : [{ email: owner, name: currentUser.displayName || "Sistem Yoneticisi (Admin)", role: "MANAGER" as UserRole, addedAt: systemToday }, ...rawMembers.map((m) => ({ ...m, email: m.email.trim().toLowerCase(), role: normRole(String(m.role)) }))]; setStaffOwnerEmail(owner); setStaffAssignments(normalizedMembers); setRolesLoaded(true); } else { const initialMembers: StaffRoleAssignment[] = userEmail ? [{ email: userEmail, name: currentUser.displayName || "Sistem Yoneticisi (Admin)", role: "MANAGER" as UserRole, addedAt: systemToday }] : []; setStaffOwnerEmail(userEmail); setStaffAssignments(initialMembers); setRolesLoaded(true); if (userEmail) { void setDoc(doc(db, "settings", "roles"), { ownerEmail: userEmail, members: initialMembers, updatedAt: serverTimestamp() }, { merge: true }); } } }, () => { setRolesLoaded(true); }); const unsubWhatsappSettings = onSnapshot(doc(db, "settings", "whatsapp"), (snap) => { if (!snap.exists()) return; const data = snap.data() as Record<string, unknown>; setWaSettings({ teknikGroupId: typeof data.teknikGroupId === "string" ? data.teknikGroupId : "", hkGroupId: typeof data.hkGroupId === "string" ? data.hkGroupId : "", resepsiyonGroupId: typeof data.resepsiyonGroupId === "string" ? data.resepsiyonGroupId : "", bridgeEnabled: data.bridgeEnabled !== false }); }); const unsubWhatsappQueue = onSnapshot(collection(db, "whatsapp_queue"), (snapshot) => { let pending = 0; let sent = 0; let failed = 0; snapshot.docs.forEach((d) => { const st = String(d.data()?.status || "pending"); if (st === "sent") sent += 1; else if (st === "failed" || st === "error") failed += 1; else pending += 1; }); setWaQueueStats({ pending, sent, failed }); }); const unsubPermissions = onSnapshot(
+    const unsubRoles = onSnapshot(doc(db, "settings", "roles"), (snap) => { const userEmail = (currentUser.email || "").trim().toLowerCase(); if (snap.exists()) { const data = snap.data() as { ownerEmail?: string; members?: StaffRoleAssignment[] }; const owner = (data.ownerEmail || userEmail).trim().toLowerCase(); const rawMembers = Array.isArray(data.members) ? data.members : []; const normRole = (r: string): UserRole => (r === "ADMIN" ? "MANAGER" : (r as UserRole)); const hasOwner = rawMembers.some((m) => m.email?.trim().toLowerCase() === owner); const normalizedMembers: StaffRoleAssignment[] = hasOwner ? rawMembers.map((m) => m.email.trim().toLowerCase() === owner ? { ...m, email: owner, role: "MANAGER" as UserRole } : { ...m, email: m.email.trim().toLowerCase(), role: normRole(String(m.role)) }) : [{ email: owner, name: currentUser.displayName || "Sistem Yoneticisi (Admin)", role: "MANAGER" as UserRole, addedAt: systemToday }, ...rawMembers.map((m) => ({ ...m, email: m.email.trim().toLowerCase(), role: normRole(String(m.role)) }))]; setStaffOwnerEmail(owner); setStaffAssignments(normalizedMembers); setRolesLoaded(true); } else { const initialMembers: StaffRoleAssignment[] = userEmail ? [{ email: userEmail, name: currentUser.displayName || "Sistem Yoneticisi (Admin)", role: "MANAGER" as UserRole, addedAt: systemToday }] : []; setStaffOwnerEmail(userEmail); setStaffAssignments(initialMembers); setRolesLoaded(true); if (userEmail) { void setDoc(doc(db, "settings", "roles"), { ownerEmail: userEmail, members: initialMembers, updatedAt: serverTimestamp() }, { merge: true }); } } }, () => { setRolesLoaded(true); }); const unsubPermissions = onSnapshot(
       doc(db, "pms_settings", "permissions"),
       (snap) => {
         if (!snap.exists()) return;
@@ -1746,6 +1689,10 @@ export function useDecamondoPmsController() {
             TECHNICIAN: {
               ...DEFAULT_ROLE_PERMISSIONS.TECHNICIAN,
               ...(data.matrix.TECHNICIAN || {}),
+            },
+            REZERVASYON: {
+              ...DEFAULT_ROLE_PERMISSIONS.REZERVASYON,
+              ...(data.matrix.REZERVASYON || {}),
             },
           });
         }
@@ -1768,10 +1715,11 @@ export function useDecamondoPmsController() {
       unsubLostFound();
       unsubPosCatalog();
       unsubMaintenance();
+      unsubShiftNotes();
       unsubRatePlans();
       unsubShiftRec();
       unsubAuditLogs();
-      unsubPermissions(); unsubRoles(); unsubWhatsappSettings(); unsubWhatsappQueue();
+      unsubPermissions(); unsubRoles();
     };
   }, [authReady, currentUser, realToday, seedYesterday, seedTomorrow, seedNext3Days]);
 
@@ -1870,7 +1818,7 @@ export function useDecamondoPmsController() {
       const fetched = await fetchTcmbRatesFromApi();
       if ("rates" in fetched) {
         autoFetchedDateRef.current = systemToday;
-        await fetchTcmbTodayXmlRates(activeRateType).catch(()=>null); await persistExchangeRatesToFirestore({
+        await persistExchangeRatesToFirestore({
           nextRates: fetched.rates,
           nextTcmbTable: fetched.tcmbTable,
           rateType: activeRateType,
@@ -1901,7 +1849,7 @@ export function useDecamondoPmsController() {
 
   const handleChangeActiveRateType = async (nextType: TcmbRateType) => {
     const nextRates = computeActiveRatesMap(tcmbRatesTable, nextType);
-    await fetchTcmbTodayXmlRates(activeRateType).catch(()=>null); await persistExchangeRatesToFirestore({
+    await persistExchangeRatesToFirestore({
       nextRates,
       nextTcmbTable: tcmbRatesTable,
       rateType: nextType,
@@ -1939,7 +1887,7 @@ export function useDecamondoPmsController() {
       try {
         const fetched = await fetchTcmbRatesFromApi();
         if (!cancelled && "rates" in fetched) {
-          await fetchTcmbTodayXmlRates(activeRateType).catch(()=>null); await persistExchangeRatesToFirestore({
+          await persistExchangeRatesToFirestore({
             nextRates: fetched.rates,
             nextTcmbTable: fetched.tcmbTable,
             rateType: activeRateType,
@@ -2022,18 +1970,6 @@ export function useDecamondoPmsController() {
       module: string;
       targetId: string;
       details: string;
-    }>;
-    pendingWhatsApps: Array<{
-      group: WhatsAppTargetGroup;
-      roomNumber?: string;
-      title: string;
-      message: string;
-      resCode?: string;
-      guestName?: string;
-    }>;
-    pendingExternalWhatsApps: Array<{
-      phone: string;
-      msg: string;
     }>;
   } | null>(null);
   const [isSavingRackOperation, setIsSavingRackOperation] = useState(false);
@@ -2338,7 +2274,6 @@ export function useDecamondoPmsController() {
     authError,
     authReady,
     autoFetchedDateRef,
-    autoWhatsappShare,
     bannerMsg,
     categories,
     channelConfigs,
@@ -2352,7 +2287,6 @@ export function useDecamondoPmsController() {
     dateFilter,
     dismissedTeknikAlertSig,
     dismissedWakeupKeys,
-    dispatchWhatsAppNotification,
     dragOverFolioTarget,
     dragOverRoomNumber,
     draggedHeaderItem,
@@ -2402,11 +2336,9 @@ export function useDecamondoPmsController() {
     isRoomRequestModalOpen,
     isSavingCompanyFolio,
     isSavingRackOperation,
-    isSavingWaSettings,
     isSubmittingBulkCheckOut,
     isSubmittingEarlyCheckOut,
     isSubmittingPhysicalStatus,
-    isWhatsappFeedOpen,
     lastChimeWakeupSigRef,
     lastNotifiedTeknikAlertSigRef,
     lostFoundItems,
@@ -2473,7 +2405,6 @@ export function useDecamondoPmsController() {
     seededUidRef,
     selectedDueOutIds,
     selectedEodReportId,
-    sendCheckoutWhatsAppNotification,
     setActiveBusinessDate,
     setActiveModule,
     setActiveRateType,
@@ -2532,11 +2463,9 @@ export function useDecamondoPmsController() {
     setIsRoomRequestModalOpen,
     setIsSavingCompanyFolio,
     setIsSavingRackOperation,
-    setIsSavingWaSettings,
     setIsSubmittingBulkCheckOut,
     setIsSubmittingEarlyCheckOut,
     setIsSubmittingPhysicalStatus,
-    setIsWhatsappFeedOpen,
     setLostFoundItems,
     setMaintenanceTasks,
     setModuleProgressKey,
@@ -2600,13 +2529,11 @@ export function useDecamondoPmsController() {
     setTcmbRatesTable,
     setVoidModalTarget,
     setVoidReasonDraft,
-    setWaQueueStats,
-    setWaSettings,
-    setWhatsappGroupFeed,
     settingsDocExistsRef,
     settingsRatesDateRef,
     settingsSyncedTick,
     shiftReconciliations,
+    shiftNotesList,
     showExtraModules,
     sortDirection,
     sortField,
@@ -2617,11 +2544,6 @@ export function useDecamondoPmsController() {
     updateBusinessDate,
     voidModalTarget,
     voidReasonDraft,
-    waQueueStats,
-    waSettings,
-    whatsappGroupFeed,
-    whatsappGroupPhone,
-    whatsappTechPhone
   };
   const {
     appendRoomChangeDirtyStatusLog,
@@ -2658,6 +2580,8 @@ export function useDecamondoPmsController() {
     handleSaveReservation,
     handleSaveRolePermissions,
     handleSaveShiftReconciliation,
+    handleAddShiftNote,
+    handleToggleShiftNoteCompleted,
     handleSetRoomPhysicalStatus,
     handleSimulateWebhook,
     handleSyncChannel,
@@ -3056,17 +2980,6 @@ export function useDecamondoPmsController() {
       base = resolvedReservations.filter(
         (r) => r.lifecycle === "CHECKED_OUT"
       );
-    } else if (activeModule === "PAST_RESERVATIONS") {
-      base = resolvedReservations.filter((r) => {
-        const isPastOrCheckedOut = r.lifecycle === "PAST" || r.lifecycle === "CHECKED_OUT";
-        const isCancelled = r.lifecycle === "CANCELLED";
-        const isNoShow = r.lifecycle === "NO_SHOW";
-        if (!["PAST", "CHECKED_OUT", "CANCELLED", "NO_SHOW"].includes(r.lifecycle)) return false;
-        if (pastStatusFilter === "COMPLETED" && !isPastOrCheckedOut) return false;
-        if (pastStatusFilter === "CANCELLED" && !isCancelled) return false;
-        if (pastStatusFilter === "NO_SHOW" && !isNoShow) return false;
-        return true;
-      });
     }
 
     const q = searchQuery.trim().toLocaleLowerCase("tr-TR");
@@ -3271,8 +3184,6 @@ export function useDecamondoPmsController() {
         roomNotes: deepCloneRackData(liveNotes),
         pendingStatusLogs: [],
         pendingAuditLogs: [],
-        pendingWhatsApps: [],
-        pendingExternalWhatsApps: [],
       };
     });
   }, [
@@ -3339,7 +3250,6 @@ export function useDecamondoPmsController() {
     authError,
     authReady,
     autoFetchedDateRef,
-    autoWhatsappShare,
     bannerMsg,
     categories,
     channelConfigs,
@@ -3358,7 +3268,6 @@ export function useDecamondoPmsController() {
     deleteSingleRoomNoteForRoom,
     dismissedTeknikAlertSig,
     dismissedWakeupKeys,
-    dispatchWhatsAppNotification,
     dragOverFolioTarget,
     dragOverRoomNumber,
     draggedHeaderItem,
@@ -3453,6 +3362,8 @@ export function useDecamondoPmsController() {
     handleSaveReservation,
     handleSaveRolePermissions,
     handleSaveShiftReconciliation,
+    handleAddShiftNote,
+    handleToggleShiftNoteCompleted,
     handleSetRoomPhysicalStatus,
     handleSimulateWebhook,
     handleSyncChannel,
@@ -3484,11 +3395,9 @@ export function useDecamondoPmsController() {
     isRoomRequestModalOpen,
     isSavingCompanyFolio,
     isSavingRackOperation,
-    isSavingWaSettings,
     isSubmittingBulkCheckOut,
     isSubmittingEarlyCheckOut,
     isSubmittingPhysicalStatus,
-    isWhatsappFeedOpen,
     lastChimeWakeupSigRef,
     lastNotifiedTeknikAlertSigRef,
     liveRackGuest,
@@ -3573,7 +3482,6 @@ export function useDecamondoPmsController() {
     seededUidRef,
     selectedDueOutIds,
     selectedEodReportId,
-    sendCheckoutWhatsAppNotification,
     setActiveBusinessDate,
     setActiveModule,
     setActiveRateType,
@@ -3632,11 +3540,9 @@ export function useDecamondoPmsController() {
     setIsRoomRequestModalOpen,
     setIsSavingCompanyFolio,
     setIsSavingRackOperation,
-    setIsSavingWaSettings,
     setIsSubmittingBulkCheckOut,
     setIsSubmittingEarlyCheckOut,
     setIsSubmittingPhysicalStatus,
-    setIsWhatsappFeedOpen,
     setLostFoundItems,
     setMaintenanceTasks,
     setModuleProgressKey,
@@ -3700,13 +3606,11 @@ export function useDecamondoPmsController() {
     setTcmbRatesTable,
     setVoidModalTarget,
     setVoidReasonDraft,
-    setWaQueueStats,
-    setWaSettings,
-    setWhatsappGroupFeed,
     settingsDocExistsRef,
     settingsRatesDateRef,
     settingsSyncedTick,
     shiftReconciliations,
+    shiftNotesList,
     showExtraModules,
     sortDirection,
     sortField,
@@ -3720,11 +3624,6 @@ export function useDecamondoPmsController() {
     validateRoomChangeTarget,
     voidModalTarget,
     voidReasonDraft,
-    waQueueStats,
-    waSettings,
-    whatsappGroupFeed,
-    whatsappGroupPhone,
-    whatsappTechPhone
   };
 }
 

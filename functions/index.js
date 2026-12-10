@@ -1,4 +1,5 @@
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { onRequest } = require("firebase-functions/v2/https");
 const adminMod = require("firebase-admin");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const webpush = require("web-push");
@@ -84,41 +85,234 @@ exports.onReservationHkPush = onDocumentWritten("reservations/{resId}", async (e
   await sendToHousekeepingSubscribers({ title, body, kind, room, module: "HOUSEKEEPING", tag: key }, key);
 });
 
+function findNewUnsolvedNote(notesBefore, notesAfter) {
+  if (!Array.isArray(notesAfter) || notesAfter.length === 0) return null;
+  const beforeIds = new Set(
+    (Array.isArray(notesBefore) ? notesBefore : [])
+      .map((n, idx) => (n && typeof n === "object" && n.id ? String(n.id) : `idx_${idx}_${String(n || "")}`))
+  );
+  for (let i = notesAfter.length - 1; i >= 0; i--) {
+    const n = notesAfter[i];
+    if (!n || typeof n !== "object") continue;
+    const noteId = n.id ? String(n.id) : `idx_${i}_${String(n.text || "")}`;
+    if (beforeIds.has(noteId)) continue;
+    if (n.solved === true || n.archivedAtDate) continue;
+    const txt = String(n.text || n.note || n.message || n.content || n.title || "").trim();
+    if (!txt) continue;
+    return { id: noteId, text: txt };
+  }
+  return null;
+}
+
 exports.onRoomRequestHkPush = onDocumentWritten("room_requests/{reqId}", async (event) => {
   const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
   const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
   if (!after) return;
-  const hkAfter = String(after.hk || "").trim();
-  const hkBefore = String((before && before.hk) || "").trim();
   const notesAfter = Array.isArray(after.hkNotes) ? after.hkNotes : [];
   const notesBefore = before && Array.isArray(before.hkNotes) ? before.hkNotes : [];
-  console.log("REQ_EVENT", event.params.reqId, { hkBefore, hkAfter, lenBefore: notesBefore.length, lenAfter: notesAfter.length });
-  if (!hkAfter && notesAfter.length === 0) return;
-  if (hkAfter === hkBefore && JSON.stringify(notesAfter) === JSON.stringify(notesBefore)) return;
-  const last = notesAfter.length ? notesAfter[notesAfter.length - 1] : null;
-  const lastTxt = last && typeof last === "object" ? String(last.text || last.note || last.message || last.content || last.title || "").trim() : String(last || "").trim();
-  const bodyText = lastTxt || hkAfter || "Yeni HK talebi eklendi.";
+  const newNote = findNewUnsolvedNote(notesBefore, notesAfter);
+  if (!newNote) return;
   const room = String(after.roomNumber || event.params.reqId || "-");
-  const stamp = after.updatedAt && after.updatedAt._seconds ? after.updatedAt._seconds : Date.now();
-  const key = ("req_" + room + "_" + stamp).replace(/[^a-zA-Z0-9_-]/g, "_");
-  await sendToHousekeepingSubscribers({ title: "Yeni HK Talebi · Oda " + room, body: bodyText, kind: "HK TALEP", room, module: "TALEPLER", tag: key }, key);
+  const key = ("req_hk_" + room + "_" + newNote.id).replace(/[^a-zA-Z0-9_-]/g, "_");
+  await sendToHousekeepingSubscribers({ title: "Yeni HK Talebi · Oda " + room, body: newNote.text, kind: "HK TALEP", room, module: "TALEPLER", tag: key }, key);
 });
 
 exports.onRoomRequestTechPush = onDocumentWritten("room_requests/{reqId}", async (event) => {
   const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
   const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
   if (!after) return;
-  const techAfter = String(after.teknik || "").trim();
-  const techBefore = String((before && before.teknik) || "").trim();
   const notesAfter = Array.isArray(after.teknikNotes) ? after.teknikNotes : [];
   const notesBefore = before && Array.isArray(before.teknikNotes) ? before.teknikNotes : [];
-  if (!techAfter && notesAfter.length === 0) return;
-  if (techAfter === techBefore && JSON.stringify(notesAfter) === JSON.stringify(notesBefore)) return;
-  const last = notesAfter.length ? notesAfter[notesAfter.length - 1] : null;
-  const lastTxt = last && typeof last === "object" ? String(last.text || last.note || last.message || last.content || last.title || "").trim() : String(last || "").trim();
-  const bodyText = lastTxt || techAfter || "Yeni teknik servis talebi eklendi.";
+  const newNote = findNewUnsolvedNote(notesBefore, notesAfter);
+  if (!newNote) return;
   const room = String(after.roomNumber || event.params.reqId || "-");
-  const stamp = after.updatedAt && after.updatedAt._seconds ? after.updatedAt._seconds : Date.now();
-  const key = ("tech_" + room + "_" + stamp).replace(/[^a-zA-Z0-9_-]/g, "_");
-  await sendToRoleSubscribers("tech_push_subscriptions", "tech_push_dedup", { title: "Yeni Teknik Talep · Oda " + room, body: bodyText, kind: "TEKNIK TALEP", room, module: "TEKNIK_SERVIS", tag: key }, key);
+  const key = ("req_tech_" + room + "_" + newNote.id).replace(/[^a-zA-Z0-9_-]/g, "_");
+  await sendToRoleSubscribers("tech_push_subscriptions", "tech_push_dedup", { title: "Yeni Teknik Talep · Oda " + room, body: newNote.text, kind: "TEKNIK TALEP", room, module: "TEKNIK_SERVIS", tag: key }, key);
+});
+
+function extractTcmbCurrency(xml, code, defaultName) {
+  const blockMatch = xml.match(new RegExp(`<Currency[^>]*CurrencyCode="${code}"[^>]*>([\\s\\S]*?)<\\/Currency>`, "i"));
+  if (!blockMatch) return null;
+  const block = blockMatch[1];
+  const unitMatch = block.match(/<Unit>\s*([\d.]+)\s*<\/Unit>/i);
+  const unit = unitMatch ? Number(unitMatch[1]) || 1 : 1;
+  const isimMatch = block.match(/<Isim>\s*([^<]+?)\s*<\/Isim>/i);
+  const buyingMatch = block.match(/<ForexBuying>\s*([\d.,]+)\s*<\/ForexBuying>/i);
+  const sellingMatch = block.match(/<ForexSelling>\s*([\d.,]+)\s*<\/ForexSelling>/i);
+  const rawBuying = buyingMatch?.[1] || sellingMatch?.[1];
+  const rawSelling = sellingMatch?.[1] || buyingMatch?.[1];
+  if (!rawBuying || !rawSelling) return null;
+  const parsedBuying = Number(rawBuying.replace(",", "."));
+  const parsedSelling = Number(rawSelling.replace(",", "."));
+  if (!Number.isFinite(parsedBuying) || parsedBuying <= 0 || !Number.isFinite(parsedSelling) || parsedSelling <= 0) return null;
+  return {
+    code,
+    name: (isimMatch?.[1] || defaultName).trim().slice(0, 64),
+    forexBuying: Number((parsedBuying / unit).toFixed(4)),
+    forexSelling: Number((parsedSelling / unit).toFixed(4)),
+  };
+}
+
+exports.tcmbRates = onRequest({ cors: true }, async (_req, res) => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch("https://www.tcmb.gov.tr/kurlar/today.xml", {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "DecamondoBosphorusPMS/1.0 (+TCMB-Kur-Entegrasyonu)",
+        Accept: "application/xml, text/xml, */*",
+      },
+    });
+    if (!response.ok) throw new Error(`TCMB HTTP ${response.status}`);
+    const xml = await response.text();
+    const dateMatch = xml.match(/<Tarih_Date[^>]*Tarih="([^"]+)"/i);
+    const bulletinDate = dateMatch?.[1] || new Date().toLocaleDateString("tr-TR");
+    const usd = extractTcmbCurrency(xml, "USD", "ABD DOLARI");
+    const eur = extractTcmbCurrency(xml, "EUR", "EURO");
+    const gbp = extractTcmbCurrency(xml, "GBP", "İNGİLİZ STERLİNİ");
+    if (!usd || !eur || !gbp) throw new Error("TCMB XML yanıtında USD/EUR/GBP alış/satış kurları bulunamadı.");
+    res.json({
+      success: true,
+      source: "TCMB",
+      bulletinDate,
+      fetchedAt: new Date().toISOString(),
+      rates: {
+        TRY: { code: "TRY", name: "TÜRK LİRASI", forexBuying: 1, forexSelling: 1 },
+        USD: usd,
+        EUR: eur,
+        GBP: gbp,
+      },
+    });
+  } catch (error) {
+    res.status(502).json({
+      success: false,
+      error: error instanceof Error ? error.message : "TCMB kur servisine ulaşılamadı.",
+      source: "TCMB_UNAVAILABLE",
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+});
+
+exports.aiAssistant = onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== "POST") {
+    res.status(405).json({ success: false, error: "Method not allowed" });
+    return;
+  }
+
+  const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) {
+    res.status(503).json({
+      success: false,
+      error:
+        "GEMINI_API_KEY tanımlı değil. Lütfen functions/.env dosyasına GEMINI_API_KEY ekleyin.",
+    });
+    return;
+  }
+
+  const {
+    message,
+    systemToday = "",
+    catalog = [],
+    inhouseRooms = [],
+    allReservations = [],
+    roomRack = [],
+    crmProfiles = [],
+    lostAndFound = [],
+    roomRequests = {},
+    maintenanceTasks = [],
+    roomChangeLogs = [],
+  } = req.body || {};
+  if (!message || !String(message).trim()) {
+    res.status(400).json({ success: false, error: "Mesaj boş olamaz." });
+    return;
+  }
+
+  const systemInstruction = [
+    "Sen DeCamondo Bosphorus Hotel PMS için çalışan tam kapsamlı otel operasyon yapay zeka asistanısın.",
+    "İki temel görevin vardır:",
+    "A) SORGU & BİLGİLENDİRME: Kullanıcı oteldeki herhangi bir rezervasyon (CONFIRMED, INHOUSE, CHECKED_OUT, PAST arşiv, CANCELLED, NO_SHOW dahil), misafir, bakiye/ödeme durumu veya oda rack durumu (BOŞ & TEMİZ, BOŞ & KİRLİ, INHOUSE, DUE OUT, OUT OF ORDER, CLOSED TO SALES, kilitli odalar) hakkında soru sorarsa aşağıdaki canlı PMS verilerini tarayıp net, doğru, maddeli Türkçe yanıt ver ve actions dizisini boş [] döndür.",
+    "B) FOLYO İŞLEMİ: Kullanıcı aktif bir INHOUSE odaya POS / Minibar / özel harcama eklemek isterse (örn. '4402 ye 1 kola ekle'), Misafir Alt Folyosuna işlenecek kalemleri actions dizisinde döndür.",
+    "SADECE geçerli JSON döndür. Şema:",
+    "{",
+    '  "reply": "Kullanıcıya net Türkçe yanıt",',
+    '  "actions": [',
+    "    {",
+    '      "type": "POST_CATALOG_ITEM",',
+    '      "roomNumber": "4402",',
+    '      "catalogItemId": "katalog_id",',
+    '      "catalogItemName": "Ürün Adı",',
+    '      "category": "MİNİBAR",',
+    '      "quantity": 1,',
+    '      "unitEur": 5',
+    "    }",
+    "  ]",
+    "}",
+    "Kurallar:",
+    "1. Harcama ekleme (actions) SADECE Aktif INHOUSE Odalar listesindeki odalar için yapılabilir. INHOUSE olmayan bir odaya harcama eklenmek istenirse actions: [] döndür ve nedenini açıkla.",
+    "2. Katalogdaki ürün adlarını ve kategorilerini (MİNİBAR, RESTORAN, LAUNDRY, SPA, TRANSFER, DİĞER) en uygun şekilde eşleştir.",
+    "3. Kullanıcı özel tutarlı bir harcama belirtirse (örn. '4301 odasına 25 euro özel transfer ekle') type olarak 'POST_CUSTOM_ITEM' ve 'description', 'roomNumber', 'quantity', 'unitEur' döndür.",
+    "4. Bilgi/tarama sorularında (boş/kirli odalar, Out of Order odalar, müsait/temiz odalar, geçmiş/arşiv/Check-Out olmuş rezervasyonlar, bugünkü giriş/çıkışlar vb.) asla tahmin yürütme; sadece aşağıda verilen güncel JSON verilerini kullan.",
+    `Aktif İşletme Tarihi (systemToday): ${systemToday || "-"}`,
+    `Oda Rack Durumları (Tüm 20 Oda): ${JSON.stringify(roomRack)}`,
+    `Tüm Rezervasyonlar (Aktif + Checked Out + Arşiv/Past + İptal + Telefon/E-posta): ${JSON.stringify(allReservations)}`,
+    `Misafir CRM Profilleri (Telefon/E-posta/VIP/Notlar): ${JSON.stringify(crmProfiles)}`,
+    `Kayıp Eşyalar (Lost & Found): ${JSON.stringify(lostAndFound)}`,
+    `Oda Talepleri & HK/Teknik Servis Notları ve Bildirimleri (Aktif + Arşiv): ${JSON.stringify(roomRequests)}`,
+    `Periyodik Bakım / Teknik Görevler: ${JSON.stringify(maintenanceTasks)}`,
+    `Oda Değişim Kayıtları: ${JSON.stringify(roomChangeLogs)}`,
+    `Aktif INHOUSE Odalar (Folyo İşlenebilir): ${JSON.stringify(inhouseRooms)}`,
+    `Aktif POS & Minibar Kataloğu: ${JSON.stringify(catalog)}`,
+  ].join("\n");
+
+  try {
+    const geminiResp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: "user", parts: [{ text: String(message) }] }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: "application/json",
+          },
+        }),
+      }
+    );
+
+    const data = await geminiResp.json();
+    if (!geminiResp.ok) {
+      const errMsg =
+        (data && data.error && data.error.message) ||
+        `Gemini API hatası (HTTP ${geminiResp.status})`;
+      res.status(502).json({ success: false, error: errMsg });
+      return;
+    }
+
+    const rawText =
+      (data &&
+        data.candidates &&
+        data.candidates[0] &&
+        data.candidates[0].content &&
+        data.candidates[0].content.parts &&
+        data.candidates[0].content.parts[0] &&
+        data.candidates[0].content.parts[0].text) ||
+      "{}";
+    const parsed = JSON.parse(rawText);
+    res.json({
+      success: true,
+      reply: String(parsed.reply || "İşlem hazırlandı."),
+      actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : "Yapay zeka isteği başarısız oldu.",
+    });
+  }
 });

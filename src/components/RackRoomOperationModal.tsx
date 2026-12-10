@@ -118,6 +118,7 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
     isSavingRackOperation,
     nowMs,
     openEarlyCheckOutModal,
+    initialOperationSnapshot,
     openFolioInfoChoiceModal,
     openRoomPhysicalStatusModal,
     posCatalog,
@@ -1628,19 +1629,45 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                             currency: "EUR" as PaymentCurrency,
                           };
                           const isSavingThis = savingRackPaymentId === activeRackGuest.id;
+                          const isInhouseRoom = activeRackGuest.lifecycle === "INHOUSE";
+                          const isCheckInPaymentLocked = Boolean(activeRackGuest.checkInPayment);
+                          const hasAnyUpperPayments = Boolean(checkInPay) || colUpperPayments.length > 0;
+                          const isCheckInDayForm =
+                            canUseCheckInForm &&
+                            (!isInhouseRoom ||
+                              (!isCheckInPaymentLocked && activeRackGuest.checkIn === systemToday));
+                          const isStayExtended = Boolean(
+                            initialOperationSnapshot?.guest?.checkOut &&
+                              activeRackGuest.checkOut > initialOperationSnapshot.guest.checkOut
+                          );
+                          const isEkOdemeForm =
+                            isInhouseRoom &&
+                            col.isMain &&
+                            !isCheckInDayForm &&
+                            (colBalance > 0 || isStayExtended);
+                          const showPaymentForm = isCheckInDayForm || isEkOdemeForm || !col.isMain;
+                          const useMainCheckInDraft = isCheckInDayForm;
+
+                          if (!showPaymentForm && !hasAnyUpperPayments) {
+                            return null;
+                          }
 
                           return (
                             <div className="p-3 rounded-md bg-emerald-50/70 border border-emerald-200 flex flex-col gap-2">
+                              {showPaymentForm && (
+                                <>
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-1.5 font-extrabold text-emerald-950 text-[11px]">
                                   <Lock className="w-3.5 h-3.5 text-emerald-700" />
                                   <span>
-                                    {canUseCheckInForm
+                                    {isCheckInDayForm
                                       ? "CHECK-IN GÜNÜ ÖDEME (ÖDEME AL)"
-                                      : "ÖDEME AL (ÜST FOLYO)"}
+                                      : isEkOdemeForm
+                                        ? "EK ÖDEME AL (UZATMA / ÜST FOLYO)"
+                                        : "ÖDEME AL (ÜST FOLYO)"}
                                   </span>
                                 </div>
-                                {(checkInPay || colUpperPayments.length > 0) && (
+                                {hasAnyUpperPayments && (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold">
                                     <CheckCircle2 className="w-3 h-3" />
                                     <span>KAYITLI</span>
@@ -1658,9 +1685,9 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                     min={0}
                                     step="0.01"
                                     disabled={isCheckedOutCardMode}
-                                    value={canUseCheckInForm ? mainDraft.amount : splitUpperDraft.amount}
+                                    value={useMainCheckInDraft ? mainDraft.amount : splitUpperDraft.amount}
                                     onChange={(e) => {
-                                      if (canUseCheckInForm) {
+                                      if (useMainCheckInDraft) {
                                         setRackPaymentDrafts((prev) => ({
                                           ...prev,
                                           [activeRackGuest.id]: {
@@ -1689,10 +1716,10 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                   </label>
                                   <select
                                     disabled={isCheckedOutCardMode}
-                                    value={canUseCheckInForm ? mainDraft.currency : splitUpperDraft.currency}
+                                    value={useMainCheckInDraft ? mainDraft.currency : splitUpperDraft.currency}
                                     onChange={(e) => {
                                       const nextCur = e.target.value as PaymentCurrency;
-                                      if (canUseCheckInForm) {
+                                      if (useMainCheckInDraft) {
                                         setRackPaymentDrafts((prev) => ({
                                           ...prev,
                                           [activeRackGuest.id]: {
@@ -1722,7 +1749,7 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                   type="button"
                                   disabled={isCheckedOutCardMode || isSavingThis}
                                   onClick={() => {
-                                    if (canUseCheckInForm) {
+                                    if (useMainCheckInDraft) {
                                       void handleSaveRackCheckInPayment(activeRackGuest);
                                     } else {
                                       void handleSaveRackUpperSplitPayment(
@@ -1733,12 +1760,14 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                   }}
                                   className="px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                  {isSavingThis ? "..." : canUseCheckInForm ? "KAYDET" : "ÖDEME AL"}
+                                  {isSavingThis ? "..." : isCheckInDayForm ? "KAYDET" : isEkOdemeForm ? "EK ÖDEME AL" : "ÖDEME AL"}
                                 </button>
                               </div>
+                                </>
+                              )}
 
                               {/* Alınan Ödemeler (Sürüklenebilir Satırlar) */}
-                              <div className="pt-1.5 border-t border-emerald-200 flex flex-col gap-1">
+                              <div className={`${!showPaymentForm ? "" : "pt-1.5 border-t border-emerald-200 "}flex flex-col gap-1`}>
                                 <div className="text-[10px] font-extrabold text-emerald-900 uppercase">
                                   ALINAN ÖDEMELER ({(checkInPay ? 1 : 0) + colUpperPayments.length})
                                 </div>
@@ -1882,11 +1911,27 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                 const colCharges = allCharges.filter(
                   (entry) => (entry.splitOwner || "MAIN") === col.id
                 );
+                const latestEodEurRate =
+                  Number(exchangeRates?.EUR) > 0 ? Number(exchangeRates.EUR) : 36.5;
+                const getLowerPostEurAmount = (entry: FolioPostEntry): number => {
+                  if (typeof entry.eurAmount === "number" && entry.eurAmount > 0) {
+                    return entry.eurAmount;
+                  }
+                  const match = entry.serviceNote.match(/\((\d+(?:[.,]\d+)?)\s*€\)/i);
+                  return match ? Number(match[1].replace(",", ".")) || 0 : 0;
+                };
+                const getLowerPostTlAmount = (entry: FolioPostEntry): number => {
+                  const eurVal = getLowerPostEurAmount(entry);
+                  if (eurVal > 0 && !isCheckedOutCardMode) {
+                    return Math.round(eurVal * latestEodEurRate);
+                  }
+                  return Number(entry.amount) || 0;
+                };
                 const colPostEntries = colCharges.filter((entry) => !entry.isPayment);
                 const colPaymentEntries = colCharges.filter((entry) => Boolean(entry.isPayment));
                 const colPostsTotal = colPostEntries
                   .filter((e) => !e.voided)
-                  .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+                  .reduce((sum, e) => sum + getLowerPostTlAmount(e), 0);
                 const colPaymentsTotal = colPaymentEntries
                   .filter((e) => !e.voided)
                   .reduce((sum, e) => sum + Math.abs(Number(e.amount) || 0), 0);
@@ -2292,21 +2337,16 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                 );
                                 if (picked) {
                                   const itemEur = getCatalogItemEurPrice(picked);
-                                  const eurRate =
-                                    activeRackGuest.checkInRates?.EUR ||
-                                    exchangeRates.EUR ||
-                                    36.5;
-                                  const itemTl = Math.round(itemEur * eurRate);
                                   const noteStr = `${picked.category}: ${picked.name} (${itemEur.toFixed(2)} €)`;
                                   if (col.isMain) {
                                     setPostServiceNote(noteStr);
-                                    setPostAmount(String(itemTl));
+                                    setPostAmount(itemEur.toFixed(2));
                                   } else {
                                     setRackSplitPostDrafts((prev) => ({
                                       ...prev,
                                       [extraDraftKey]: {
                                         note: noteStr,
-                                        amount: String(itemTl),
+                                        amount: itemEur.toFixed(2),
                                       },
                                     }));
                                   }
@@ -2319,11 +2359,7 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                 .filter((p) => p.isActive)
                                 .map((item) => {
                                   const itemEur = getCatalogItemEurPrice(item);
-                                  const eurRate =
-                                    activeRackGuest.checkInRates?.EUR ||
-                                    exchangeRates.EUR ||
-                                    36.5;
-                                  const itemTl = Math.round(itemEur * eurRate);
+                                  const itemTl = Math.round(itemEur * latestEodEurRate);
                                   return (
                                     <option key={item.id} value={item.id}>
                                       [{item.category}] {item.name} — {itemEur.toFixed(2)} € (
@@ -2380,8 +2416,8 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                             />
                             <input
                               type="number"
-                              min={1}
-                              step={1}
+                              min={0.01}
+                              step="0.01"
                               disabled={isCheckedOutCardMode}
                               value={col.isMain ? postAmount : splitPostDraft.amount}
                               onChange={(e) => {
@@ -2397,8 +2433,9 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                   }));
                                 }
                               }}
-                              placeholder="TL"
-                              className="w-16 border border-indigo-300 rounded px-2 py-1 text-xs font-mono font-bold bg-white text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
+                              placeholder="€"
+                              title={`Euro (€) tutarı girin · Güncel EOD kuru: 1 € = ${latestEodEurRate.toFixed(4)} TL`}
+                              className="w-20 border border-indigo-300 rounded px-2 py-1 text-xs font-mono font-bold bg-white text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                             />
                             <button
                               type="submit"
@@ -2486,13 +2523,19 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                       </div>
                                       <div className="flex items-center gap-1.5 shrink-0">
                                         <span
-                                          className={`font-mono font-extrabold ${
+                                          className={`font-mono font-extrabold text-right ${
                                             entry.voided
                                               ? "line-through text-slate-400"
                                               : "text-indigo-800"
                                           }`}
                                         >
-                                          +{entry.amount.toLocaleString("tr-TR")} TL
+                                          {(() => {
+                                            const eurVal = getLowerPostEurAmount(entry);
+                                            const tlVal = getLowerPostTlAmount(entry);
+                                            return eurVal > 0
+                                              ? `${eurVal.toFixed(2)} € (+${tlVal.toLocaleString("tr-TR")} TL)`
+                                              : `+${tlVal.toLocaleString("tr-TR")} TL`;
+                                          })()}
                                         </span>
                                         {!entry.voided && (
                                           <button

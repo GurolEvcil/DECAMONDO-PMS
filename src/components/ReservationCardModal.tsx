@@ -777,9 +777,7 @@ export function ReservationCardModal({
           {matchedCrmProfile && (
             <div
               className={`p-2.5 rounded-md border flex items-start gap-2 ${
-                matchedCrmProfile.vipTier === "BLACKLIST"
-                  ? "bg-rose-50 border-rose-400 text-rose-950"
-                  : matchedCrmProfile.vipTier === "VVIP" || matchedCrmProfile.vipTier === "VIP"
+                matchedCrmProfile.vipTier === "VVIP" || matchedCrmProfile.vipTier === "VIP"
                     ? "bg-amber-50 border-amber-300 text-amber-950"
                     : "bg-sky-50 border-sky-200 text-sky-950"
               }`}
@@ -792,11 +790,6 @@ export function ReservationCardModal({
                     ? ` · Tercih Edilen Oda: ${matchedCrmProfile.preferredRoom}`
                     : ""}
                 </div>
-                {matchedCrmProfile.vipTier === "BLACKLIST" && (
-                  <p className="font-bold text-rose-800 mt-0.5">
-                    Kara Liste Sebebi: {matchedCrmProfile.blacklistReason || "Belirtilmedi"}
-                  </p>
-                )}
                 {matchedCrmProfile.allergiesOrNotes && (
                   <p className="mt-0.5">{matchedCrmProfile.allergiesOrNotes}</p>
                 )}
@@ -1200,7 +1193,7 @@ export function ReservationCardModal({
               <input
                 type="date"
                 required
-                value={checkInDate}
+                min={mode === "CREATE" ? defaultCheckInDate : undefined} value={checkInDate}
                 onChange={(e) =>
                   handleDateOrCatChange(e.target.value, checkOutDate, selectedCategoryId)
                 }

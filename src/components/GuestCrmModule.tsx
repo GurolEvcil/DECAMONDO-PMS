@@ -1,8 +1,7 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   UserCheck,
   Crown,
-  Ban,
   Search,
   Plus,
   Pencil,
@@ -23,6 +22,7 @@ import {
   Calendar,
   History,
   Eye,
+  StickyNote,
 } from "lucide-react";
 import type { HotelRoom, Reservation, RoomCategory } from "../App";
 import {
@@ -53,6 +53,8 @@ interface GuestCrmModuleProps {
     notes?: string;
   }) => void;
   onOpenReservationCard: (res: Reservation) => void;
+  onOpenPastStayHistory?: (res: Reservation) => void;
+  initialSearchQuery?: string;
 }
 
 type ModuleViewTab = "PROFILES" | "CRM";
@@ -99,11 +101,6 @@ const TIER_STYLES: Record<
     textClass: "text-indigo-700 font-extrabold",
     rowTint: "bg-indigo-50/30",
   },
-  BLACKLIST: {
-    label: "BLACKLIST (Do Not Rent)",
-    textClass: "text-rose-700 font-extrabold",
-    rowTint: "bg-rose-50/40",
-  },
 };
 
 export function normalizeGuestName(firstName: string, lastName: string): string {
@@ -132,8 +129,12 @@ export default function GuestCrmModule({
   onDeleteProfile,
   onNewReservationForGuest,
   onOpenReservationCard,
+  onOpenPastStayHistory,
+  initialSearchQuery = "",
 }: GuestCrmModuleProps) {
-  const [moduleTab, setModuleTab] = useState<ModuleViewTab>("PROFILES");
+  const [moduleTab, setModuleTab] = useState<ModuleViewTab>(
+    initialSearchQuery.trim() ? "CRM" : "PROFILES"
+  );
 
   // ============================================================================
   // 1. MİSAFİR PROFİLLER (REAL-TIME GUESTS REGISTRY) STATE
@@ -148,7 +149,17 @@ export default function GuestCrmModule({
   // ============================================================================
   // 2. CRM (VIP / BLACKLIST) STATE
   // ============================================================================
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
+  const [archiveFilter, setArchiveFilter] = useState<"ALL" | "COMPLETED" | "CANCELLED" | "NO_SHOW">("ALL");
+
+  useEffect(() => {
+    const q = initialSearchQuery.trim();
+    if (q) {
+      setModuleTab("CRM");
+      setSearchQuery(q);
+      setSelectedKey(null);
+    }
+  }, [initialSearchQuery]);
   const [tierFilter, setTierFilter] = useState<TierFilter>("ALL");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -167,7 +178,6 @@ export default function GuestCrmModule({
   const [preferredFloor, setPreferredFloor] = useState("");
   const [pillowPreference, setPillowPreference] = useState("");
   const [allergiesOrNotes, setAllergiesOrNotes] = useState("");
-  const [blacklistReason, setBlacklistReason] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
   const getCategoryName = (catId: string) =>
@@ -454,9 +464,15 @@ export default function GuestCrmModule({
     return Array.from(allKeys)
       .map((normKey) => {
         const profile = profileByNorm.get(normKey) || null;
-        const stays = (staysByNorm.get(normKey) || []).sort((a, b) =>
-          b.checkIn.localeCompare(a.checkIn)
-        );
+        const rawStays = staysByNorm.get(normKey) || [];
+        const uniqueStaysMap = new Map<string, Reservation>();
+        rawStays.forEach((st) => {
+          if (!uniqueStaysMap.has(st.id)) uniqueStaysMap.set(st.id, st);
+        });
+        const stays = Array.from(uniqueStaysMap.values()).sort((a, b) => {
+          const cmp = b.checkIn.localeCompare(a.checkIn);
+          return cmp !== 0 ? cmp : b.resCode.localeCompare(a.resCode);
+        });
         const nonCancelled = stays.filter((s) => s.lifecycle !== "CANCELLED");
         const totalStays = nonCancelled.length;
         const totalNights = nonCancelled.reduce(
@@ -467,6 +483,20 @@ export default function GuestCrmModule({
           (s, r) => s + (Number(r.totalAmount) || 0),
           0
         );
+        const totalPaidTl = nonCancelled.reduce(
+          (s, r) => s + (Number(r.paidAmount) || 0),
+          0
+        );
+        const previousNotes = stays
+          .filter((s) => Boolean(s.notes && s.notes.trim()))
+          .map((s) => ({
+            resId: s.id,
+            resCode: s.resCode,
+            roomNumber: s.roomNumber,
+            checkIn: s.checkIn,
+            checkOut: s.checkOut,
+            note: s.notes.trim(),
+          }));
         const latestRes = stays[0] || null;
 
         const resolvedFirst = profile?.firstName || latestRes?.firstName || "";
@@ -485,6 +515,8 @@ export default function GuestCrmModule({
           totalStays,
           totalNights,
           lifetimeSpendTl,
+          totalPaidTl,
+          previousNotes,
           latestStayDate: latestRes?.checkIn || "",
           firstName: resolvedFirst,
           lastName: resolvedLast,
@@ -497,15 +529,13 @@ export default function GuestCrmModule({
           preferredFloor: profile?.preferredFloor || "",
           pillowPreference: profile?.pillowPreference || "",
           allergiesOrNotes: profile?.allergiesOrNotes || "",
-          blacklistReason: profile?.blacklistReason || "",
         };
       })
       .sort((a, b) => {
         const tierOrder: Record<GuestVipTier, number> = {
-          BLACKLIST: 0,
-          VVIP: 1,
-          VIP: 2,
-          STANDARD: 3,
+          VVIP: 0,
+          VIP: 1,
+          STANDARD: 2,
         };
         if (tierOrder[a.vipTier] !== tierOrder[b.vipTier]) {
           return tierOrder[a.vipTier] - tierOrder[b.vipTier];
@@ -519,7 +549,6 @@ export default function GuestCrmModule({
       all: unifiedGuests.length,
       vip: unifiedGuests.filter((g) => g.vipTier === "VIP").length,
       vvip: unifiedGuests.filter((g) => g.vipTier === "VVIP").length,
-      blacklist: unifiedGuests.filter((g) => g.vipTier === "BLACKLIST").length,
       standard: unifiedGuests.filter((g) => g.vipTier === "STANDARD").length,
     };
   }, [unifiedGuests]);
@@ -528,6 +557,9 @@ export default function GuestCrmModule({
     const q = searchQuery.trim().toLocaleLowerCase("tr-TR");
     return unifiedGuests.filter((g) => {
       if (tierFilter !== "ALL" && g.vipTier !== tierFilter) return false;
+      if (archiveFilter === "COMPLETED" && !g.stays.some((s) => s.lifecycle === "PAST" || s.lifecycle === "CHECKED_OUT")) return false;
+      if (archiveFilter === "CANCELLED" && !g.stays.some((s) => s.lifecycle === "CANCELLED")) return false;
+      if (archiveFilter === "NO_SHOW" && !g.stays.some((s) => s.lifecycle === "NO_SHOW")) return false;
       if (!q) return true;
       const hay = [
         g.firstName,
@@ -538,7 +570,6 @@ export default function GuestCrmModule({
         g.nationality,
         g.preferredRoom,
         g.allergiesOrNotes,
-        g.blacklistReason,
       ]
         .join(" ")
         .toLocaleLowerCase("tr-TR");
@@ -568,7 +599,6 @@ export default function GuestCrmModule({
     setPreferredFloor("");
     setPillowPreference("");
     setAllergiesOrNotes("");
-    setBlacklistReason("");
     setFormError(null);
     setEditorOpen(true);
   };
@@ -586,7 +616,6 @@ export default function GuestCrmModule({
     setPreferredFloor(guest.preferredFloor);
     setPillowPreference(guest.pillowPreference);
     setAllergiesOrNotes(guest.allergiesOrNotes);
-    setBlacklistReason(guest.blacklistReason);
     setFormError(null);
     setEditorOpen(true);
   };
@@ -598,10 +627,6 @@ export default function GuestCrmModule({
     const l = lastName.trim();
     if (!f || !l) {
       setFormError("Ad ve Soyad alanları zorunludur.");
-      return;
-    }
-    if (vipTier === "BLACKLIST" && !blacklistReason.trim()) {
-      setFormError("Blacklist (Do-Not-Rent) kaydı için sebep girilmesi zorunludur.");
       return;
     }
 
@@ -627,7 +652,6 @@ export default function GuestCrmModule({
           preferredFloor: preferredFloor.trim(),
           pillowPreference: pillowPreference.trim(),
           allergiesOrNotes: allergiesOrNotes.trim(),
-          blacklistReason: vipTier === "BLACKLIST" ? blacklistReason.trim() : "",
         },
         isNew
       );
@@ -716,7 +740,7 @@ export default function GuestCrmModule({
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              CRM &amp; VIP / Blacklist ({counts.all})
+              CRM &amp; VIP ({counts.all})
             </button>
           </div>
 
@@ -1057,14 +1081,6 @@ export default function GuestCrmModule({
                 {counts.vvip}
               </div>
             </div>
-            <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
-              <div className="text-[11px] font-bold text-slate-500">
-                Blacklist (Do-Not-Rent)
-              </div>
-              <div className="text-xl font-extrabold text-rose-700 font-mono tabular-nums mt-0.5">
-                {counts.blacklist}
-              </div>
-            </div>
           </div>
 
           <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
@@ -1074,7 +1090,6 @@ export default function GuestCrmModule({
                   { id: "ALL", label: `Tümü (${counts.all})` },
                   { id: "VVIP", label: `VVIP (${counts.vvip})` },
                   { id: "VIP", label: `VIP (${counts.vip})` },
-                  { id: "BLACKLIST", label: `Blacklist (${counts.blacklist})` },
                   { id: "STANDARD", label: `Standart (${counts.standard})` },
                 ] as { id: TierFilter; label: string }[]
               ).map((tab) => (
@@ -1093,15 +1108,29 @@ export default function GuestCrmModule({
               ))}
             </div>
 
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="İsim, Pasaport/TC, Telefon, E-posta, Tercih..."
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={archiveFilter}
+                onChange={(e) => setArchiveFilter(e.target.value as "ALL" | "COMPLETED" | "CANCELLED" | "NO_SHOW")}
+                aria-label="Konaklama / Arşiv Durumu Filtresi"
+                className="px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-300 rounded-md text-slate-700 focus:outline-none focus:border-sky-600"
+              >
+                <option value="ALL">Tüm Konaklamalar (Tümü)</option>
+                <option value="COMPLETED">Tamamlananlar (Geçmiş/Çıkış)</option>
+                <option value="CANCELLED">İptal Edilenler</option>
+                <option value="NO_SHOW">No-Show (Gelmedi)</option>
+              </select>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="İsim, Pasaport/TC, Telefon, E-posta, Tercih..."
                 className="pl-8 pr-3 py-1.5 w-72 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-sky-600"
               />
+              </div>
             </div>
           </div>
 
@@ -1155,9 +1184,7 @@ export default function GuestCrmModule({
                             </td>
                             <td className="py-2.5 px-3 whitespace-nowrap">
                               <span className={`text-[11px] ${tierMeta.textClass}`}>
-                                {guest.vipTier === "BLACKLIST"
-                                  ? "BLACKLIST"
-                                  : tierMeta.label}
+                                {tierMeta.label}
                               </span>
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
@@ -1198,9 +1225,7 @@ export default function GuestCrmModule({
                   <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        {activeGuest.vipTier === "BLACKLIST" ? (
-                          <Ban className="w-4 h-4 text-rose-600 shrink-0" />
-                        ) : activeGuest.vipTier === "VIP" ||
+                        {activeGuest.vipTier === "VIP" ||
                           activeGuest.vipTier === "VVIP" ? (
                           <Crown className="w-4 h-4 text-amber-600 shrink-0" />
                         ) : (
@@ -1248,16 +1273,7 @@ export default function GuestCrmModule({
                     </div>
                   </div>
 
-                  {activeGuest.vipTier === "BLACKLIST" && (
-                    <div className="p-3 rounded-md bg-rose-50 border border-rose-300 text-xs text-rose-900">
-                      <div className="font-extrabold">BLACKLIST (DO-NOT-RENT) UYARISI</div>
-                      <div className="mt-0.5">
-                        {activeGuest.blacklistReason || "Sebep belirtilmemiş."}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-3 gap-2 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                     <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
                       <div className="text-[11px] text-slate-500">Konaklama</div>
                       <div className="font-mono font-extrabold text-slate-900 text-sm tabular-nums mt-0.5">
@@ -1271,9 +1287,15 @@ export default function GuestCrmModule({
                       </div>
                     </div>
                     <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
-                      <div className="text-[11px] text-slate-500">Yaşam Boyu Ciro</div>
+                      <div className="text-[11px] text-slate-500">Toplam Gelir</div>
                       <div className="font-mono font-extrabold text-emerald-700 text-sm tabular-nums mt-0.5">
                         {activeGuest.lifetimeSpendTl.toLocaleString("tr-TR")} TL
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
+                      <div className="text-[11px] text-slate-500">Tahsil Edilen</div>
+                      <div className="font-mono font-extrabold text-sky-700 text-sm tabular-nums mt-0.5">
+                        {activeGuest.totalPaidTl.toLocaleString("tr-TR")} TL
                       </div>
                     </div>
                   </div>
@@ -1343,35 +1365,112 @@ export default function GuestCrmModule({
                   </div>
 
                   <div className="border-t border-slate-200 pt-3 flex flex-col gap-2">
+                    <h3 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                      <StickyNote className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Önceki Ziyaret Notları ({activeGuest.previousNotes.length})</span>
+                    </h3>
+                    {activeGuest.previousNotes.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        Önceki ziyaretlerden kayıtlı özel not bulunmuyor.
+                      </p>
+                    ) : (
+                      <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
+                        {activeGuest.previousNotes.map((item) => (
+                          <div
+                            key={item.resId}
+                            className="p-2 rounded bg-amber-50/80 border border-amber-200 text-xs flex flex-col gap-0.5"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-amber-900 font-mono">
+                              <span>
+                                {item.resCode} · Oda {item.roomNumber || "Atanmadı"}
+                              </span>
+                              <span>
+                                {formatTrDate(item.checkIn)} – {formatTrDate(item.checkOut)}
+                              </span>
+                            </div>
+                            <p className="text-slate-800 font-medium">{item.note}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="border-t border-slate-200 pt-3 flex flex-col gap-2">
                     <h3 className="text-xs font-extrabold text-slate-800">
                       Konaklama &amp; Rezervasyon Geçmişi ({activeGuest.stays.length})
                     </h3>
                     {activeGuest.stays.length === 0 ? (
                       <p className="text-xs text-slate-500">Henüz rezervasyon kaydı yok.</p>
                     ) : (
-                      <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto">
-                        {activeGuest.stays.map((st) => (
-                          <button
+                      <div className="flex flex-col gap-1.5 max-h-64 overflow-y-auto">
+                        {activeGuest.stays
+                          .filter((st) => {
+                            if (archiveFilter === "COMPLETED") return st.lifecycle === "PAST" || st.lifecycle === "CHECKED_OUT";
+                            if (archiveFilter === "CANCELLED") return st.lifecycle === "CANCELLED";
+                            if (archiveFilter === "NO_SHOW") return st.lifecycle === "NO_SHOW";
+                            return true;
+                          })
+                          .map((st) => (
+                          <div
                             key={st.id}
-                            type="button"
-                            onClick={() => onOpenReservationCard(st)}
-                            className="w-full text-left p-2 rounded border border-slate-200 bg-white hover:bg-sky-50 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                            className="w-full text-left p-2.5 rounded border border-slate-200 bg-white hover:bg-sky-50/40 flex flex-wrap items-center justify-between gap-2 text-xs"
                           >
-                            <div>
-                              <div className="font-bold text-slate-900">
-                                {st.resCode} ·{" "}
-                                {st.roomNumber ? `Oda ${st.roomNumber}` : "Atanmadı"} (
-                                {getCategoryName(st.categoryId)})
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+                                <span>
+                                  {st.resCode} ·{" "}
+                                  {st.roomNumber ? `Oda ${st.roomNumber}` : "Atanmadı"} (
+                                  {getCategoryName(st.categoryId)})
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold ${
+                                    st.lifecycle === "CANCELLED"
+                                      ? "bg-rose-100 text-rose-800"
+                                      : st.lifecycle === "NO_SHOW"
+                                        ? "bg-amber-100 text-amber-800"
+                                        : st.lifecycle === "INHOUSE"
+                                          ? "bg-sky-100 text-sky-800"
+                                          : "bg-emerald-100 text-emerald-800"
+                                  }`}
+                                >
+                                  {st.lifecycle}
+                                </span>
                               </div>
                               <div className="text-[11px] text-slate-500 font-mono tabular-nums">
                                 {formatTrDate(st.checkIn)} — {formatTrDate(st.checkOut)} ·{" "}
-                                {st.nights}G · {st.lifecycle}
+                                {st.nights}G
                               </div>
+                              {st.lifecycle === "CANCELLED" && st.cancellationReason && (
+                                <div className="text-[10px] text-rose-700 font-medium mt-0.5">
+                                  İptal Nedeni: {st.cancellationReason}
+                                </div>
+                              )}
                             </div>
-                            <span className="font-mono font-bold text-slate-900 tabular-nums shrink-0">
-                              {st.totalAmount.toLocaleString("tr-TR")} TL
-                            </span>
-                          </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="font-mono font-bold text-slate-900 tabular-nums mr-1">
+                                {st.totalAmount.toLocaleString("tr-TR")} TL
+                              </span>
+                              {(st.lifecycle === "PAST" || st.lifecycle === "CHECKED_OUT") && onOpenPastStayHistory && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenPastStayHistory(st)}
+                                  title="Konaklama sırasındaki tüm oda işlemlerini görüntüle"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold text-[10px] cursor-pointer"
+                                >
+                                  <History className="w-3 h-3 text-sky-300" />
+                                  <span>HISTORY</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onOpenReservationCard(st)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-[10px] cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Kartı Aç</span>
+                              </button>
+                            </div>
+                          </div>
                         ))}
                       </div>
                     )}
@@ -1675,7 +1774,6 @@ export default function GuestCrmModule({
                     <option value="STANDARD">Standart</option>
                     <option value="VIP">VIP</option>
                     <option value="VVIP">VVIP</option>
-                    <option value="BLACKLIST">BLACKLIST (Do Not Rent)</option>
                   </select>
                 </div>
               </div>
@@ -1734,21 +1832,6 @@ export default function GuestCrmModule({
                   className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white focus:outline-none focus:border-sky-600"
                 />
               </div>
-
-              {vipTier === "BLACKLIST" && (
-                <div className="p-3 rounded bg-rose-50 border border-rose-300">
-                  <label className="font-extrabold text-rose-900 block mb-1">
-                    Blacklist (Kara Liste) Sebebi *
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={blacklistReason}
-                    onChange={(e) => setBlacklistReason(e.target.value)}
-                    placeholder="Check-In sırasında operatörlere gösterilecek engelleme sebebi..."
-                    className="w-full border border-rose-300 rounded px-2.5 py-1.5 bg-white focus:outline-none focus:border-rose-600"
-                  />
-                </div>
-              )}
 
               {formError && (
                 <div className="text-rose-600 font-bold text-xs">{formError}</div>
