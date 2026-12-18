@@ -1,9 +1,360 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: phone_subscriptions
+// Document ID: normalizedPhone (e.g. "905551234567")
+// Fields:
+//   - id: string (required, 1..30 chars)
+//   - phone: string (required, 1..30 chars)
+//   - normalizedPhone: string (required, 10..20 chars)
+//   - name: string (required, 1..100 chars)
+//   - role: string (required, enum: RECEPTION, TECHNICIAN, HOUSEKEEPING, MANAGER, SYSTEM)
+//   - channels: list of strings (required, 1..5 items, each in ['TECH', 'HK'])
+//   - active: bool (required)
+//   - createdAt: string (required, 1..50 chars)
+//   - updatedAt: string (required, 1..50 chars)
+//   - createdBy: string (required, 0..100 chars)
+//   - serverUpdatedAt: timestamp (optional)
+//
+// Collection: tickets
+// Document ID: auto-generated ticketId
+// Fields:
+//   - ticketCode: string (required, immutable, 1..30 chars)
+//   - roomNumber: string (required, immutable, 1..20 chars)
+//   - occupancyLabel: string (required, 0..100 chars)
+//   - category: string (required, enum: HVAC, ELECTRICAL, PLUMBING, LOCK, OTHER)
+//   - priority: string (required, enum: URGENT, HIGH, NORMAL, LOW)
+//   - slaMinutes: number (required, > 0 && <= 10080)
+//   - slaDeadlineAt: string (required, 1..50 chars)
+//   - status: string (required, enum: OPEN, IN_PROGRESS, RESOLVED)
+//   - description: string (required, 0..2000 chars)
+//   - assignedTechnician: string or null (required, <= 100 chars)
+//   - pmsRoomRefId: string (required, 0..20 chars)
+//   - pmsRoomStatus: string (required, 1..40 chars)
+//   - setRoomOutOfService: bool (required)
+//   - createdByRole: string (required, immutable, valid TicketSenderRole)
+//   - createdByName: string (required, immutable, 1..100 chars)
+//   - createdAt: string (required, immutable, 1..50 chars)
+//   - updatedAt: string (required, 1..50 chars)
+//   - resolvedAt: string or null (optional, <= 50 chars)
+//   - resolvedByName: string or null (optional, <= 100 chars)
+//   - lastMessageText: string (required, 0..2000 chars)
+//   - lastMessageAt: string (required, 1..50 chars)
+//   - lastMessageSenderRole: string (required, valid TicketSenderRole)
+//   - serverUpdatedAt: timestamp (optional)
+//
+// Subcollection: tickets/{ticketId}/messages & hk_tickets/{ticketId}/messages
+// Document ID: auto-generated messageId
+// Fields:
+//   - senderRole: string (required, valid TicketSenderRole)
+//   - senderName: string (required, 1..100 chars)
+//   - text: string (required, 0..4000 chars)
+//   - imageDataUrl: string or null (optional, <= 900000 chars)
+//   - audioNoteLabel: string or null (optional, <= 200 chars)
+//   - createdAt: string (required, 1..50 chars)
+//   - readBy: list (required, <= 10 items)
+//
+// Collection: hk_tickets
+// Document ID: auto-generated ticketId
+// Fields:
+//   - ticketCode: string (required, immutable, 1..30 chars)
+//   - roomNumber: string (required, immutable, 1..20 chars)
+//   - occupancyLabel: string (required, 0..100 chars)
+//   - category: string (required, enum: CHECKOUT_CLEAN, STAYOVER_CLEAN, VIP_PREP, INSPECTION, LINEN_AMENITY, TURNDOWN)
+//   - priority: string (required, enum: VIP_ARRIVAL, URGENT, NORMAL, LOW)
+//   - slaMinutes: number (required, > 0 && <= 10080)
+//   - slaDeadlineAt: string (required, 1..50 chars)
+//   - status: string (required, enum: OPEN, IN_PROGRESS, RESOLVED)
+//   - description: string (required, 0..2000 chars)
+//   - assignedHousekeeper: string or null (required, <= 100 chars)
+//   - pmsRoomRefId: string (required, 0..20 chars)
+//   - pmsRoomDirty: bool (required)
+//   - markRoomDirtyOnOpen: bool (required)
+//   - createdByRole: string (required, immutable, valid TicketSenderRole)
+//   - createdByName: string (required, immutable, 1..100 chars)
+//   - createdAt: string (required, immutable, 1..50 chars)
+//   - updatedAt: string (required, 1..50 chars)
+//   - resolvedAt: string or null (optional, <= 50 chars)
+//   - resolvedByName: string or null (optional, <= 100 chars)
+//   - lastMessageText: string (required, 0..2000 chars)
+//   - lastMessageAt: string (required, 1..50 chars)
+//   - lastMessageSenderRole: string (required, valid TicketSenderRole)
+//   - serverUpdatedAt: timestamp (optional)
+//
+// Collection: rooms
+// Document ID: roomNumber (e.g. "101")
+// Fields:
+//   - physicalStatus: string (optional, <= 40 chars)
+//   - physicalStatusReason: string (optional, <= 500 chars)
+//   - isDirty: bool (optional)
+//   - updatedAt: timestamp (optional)
+//   [Other PMS room fields managed by authenticated staff]
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalNullableStr(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidSenderRole(role) {
+      return role in ['RECEPTION', 'TECHNICIAN', 'HOUSEKEEPING', 'MANAGER', 'SYSTEM'];
+    }
+
+    function isValidTicketStatus(status) {
+      return status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'];
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidPhoneSubscription(data) {
+      return hasOnlyAllowedFields([
+               'id', 'phone', 'normalizedPhone', 'name', 'role',
+               'channels', 'active', 'createdAt', 'updatedAt',
+               'createdBy', 'serverUpdatedAt'
+             ]) &&
+             hasRequiredFields([
+               'id', 'phone', 'normalizedPhone', 'name', 'role',
+               'channels', 'active', 'createdAt', 'updatedAt', 'createdBy'
+             ]) &&
+             isValidStr(data.id, 1, 30) &&
+             isValidStr(data.phone, 1, 30) &&
+             isValidStr(data.normalizedPhone, 10, 20) &&
+             isValidStr(data.name, 1, 100) &&
+             isValidSenderRole(data.role) &&
+             data.channels is list &&
+             data.channels.size() >= 1 &&
+             data.channels.size() <= 5 &&
+             data.active is bool &&
+             isValidStr(data.createdAt, 1, 50) &&
+             isValidStr(data.updatedAt, 1, 50) &&
+             isValidStr(data.createdBy, 0, 100) &&
+             (!('serverUpdatedAt' in data) || data.serverUpdatedAt is timestamp);
+    }
+
+    function isValidTechTicket(data) {
+      return hasOnlyAllowedFields([
+               'ticketCode', 'roomNumber', 'occupancyLabel', 'category',
+               'priority', 'slaMinutes', 'slaDeadlineAt', 'status',
+               'description', 'assignedTechnician', 'pmsRoomRefId',
+               'pmsRoomStatus', 'setRoomOutOfService', 'createdByRole',
+               'createdByName', 'createdAt', 'updatedAt', 'resolvedAt',
+               'resolvedByName', 'lastMessageText', 'lastMessageAt',
+               'lastMessageSenderRole', 'serverUpdatedAt'
+             ]) &&
+             hasRequiredFields([
+               'ticketCode', 'roomNumber', 'occupancyLabel', 'category',
+               'priority', 'slaMinutes', 'slaDeadlineAt', 'status',
+               'description', 'pmsRoomRefId', 'pmsRoomStatus',
+               'setRoomOutOfService', 'createdByRole', 'createdByName',
+               'createdAt', 'updatedAt', 'lastMessageText',
+               'lastMessageAt', 'lastMessageSenderRole'
+             ]) &&
+             isValidStr(data.ticketCode, 1, 30) &&
+             isValidStr(data.roomNumber, 1, 20) &&
+             isValidStr(data.occupancyLabel, 0, 100) &&
+             data.category in ['HVAC', 'ELECTRICAL', 'PLUMBING', 'LOCK', 'OTHER'] &&
+             data.priority in ['URGENT', 'HIGH', 'NORMAL', 'LOW'] &&
+             data.slaMinutes is number &&
+             data.slaMinutes > 0 &&
+             data.slaMinutes <= 10080 &&
+             isValidStr(data.slaDeadlineAt, 1, 50) &&
+             isValidTicketStatus(data.status) &&
+             isValidStr(data.description, 0, 2000) &&
+             isValidOptionalNullableStr(data, 'assignedTechnician', 100) &&
+             isValidStr(data.pmsRoomRefId, 0, 20) &&
+             isValidStr(data.pmsRoomStatus, 1, 40) &&
+             data.setRoomOutOfService is bool &&
+             isValidSenderRole(data.createdByRole) &&
+             isValidStr(data.createdByName, 1, 100) &&
+             isValidStr(data.createdAt, 1, 50) &&
+             isValidStr(data.updatedAt, 1, 50) &&
+             isValidOptionalNullableStr(data, 'resolvedAt', 50) &&
+             isValidOptionalNullableStr(data, 'resolvedByName', 100) &&
+             isValidStr(data.lastMessageText, 0, 2000) &&
+             isValidStr(data.lastMessageAt, 1, 50) &&
+             isValidSenderRole(data.lastMessageSenderRole) &&
+             (!('serverUpdatedAt' in data) || data.serverUpdatedAt is timestamp);
+    }
+
+    function isValidHkTicket(data) {
+      return hasOnlyAllowedFields([
+               'ticketCode', 'roomNumber', 'occupancyLabel', 'category',
+               'priority', 'slaMinutes', 'slaDeadlineAt', 'status',
+               'description', 'assignedHousekeeper', 'pmsRoomRefId',
+               'pmsRoomDirty', 'markRoomDirtyOnOpen', 'createdByRole',
+               'createdByName', 'createdAt', 'updatedAt', 'resolvedAt',
+               'resolvedByName', 'lastMessageText', 'lastMessageAt',
+               'lastMessageSenderRole', 'serverUpdatedAt'
+             ]) &&
+             hasRequiredFields([
+               'ticketCode', 'roomNumber', 'occupancyLabel', 'category',
+               'priority', 'slaMinutes', 'slaDeadlineAt', 'status',
+               'description', 'pmsRoomRefId', 'pmsRoomDirty',
+               'markRoomDirtyOnOpen', 'createdByRole', 'createdByName',
+               'createdAt', 'updatedAt', 'lastMessageText',
+               'lastMessageAt', 'lastMessageSenderRole'
+             ]) &&
+             isValidStr(data.ticketCode, 1, 30) &&
+             isValidStr(data.roomNumber, 1, 20) &&
+             isValidStr(data.occupancyLabel, 0, 100) &&
+             data.category in [
+               'CHECKOUT_CLEAN', 'STAYOVER_CLEAN', 'VIP_PREP',
+               'INSPECTION', 'LINEN_AMENITY', 'TURNDOWN'
+             ] &&
+             data.priority in ['VIP_ARRIVAL', 'URGENT', 'NORMAL', 'LOW'] &&
+             data.slaMinutes is number &&
+             data.slaMinutes > 0 &&
+             data.slaMinutes <= 10080 &&
+             isValidStr(data.slaDeadlineAt, 1, 50) &&
+             isValidTicketStatus(data.status) &&
+             isValidStr(data.description, 0, 2000) &&
+             isValidOptionalNullableStr(data, 'assignedHousekeeper', 100) &&
+             isValidStr(data.pmsRoomRefId, 0, 20) &&
+             data.pmsRoomDirty is bool &&
+             data.markRoomDirtyOnOpen is bool &&
+             isValidSenderRole(data.createdByRole) &&
+             isValidStr(data.createdByName, 1, 100) &&
+             isValidStr(data.createdAt, 1, 50) &&
+             isValidStr(data.updatedAt, 1, 50) &&
+             isValidOptionalNullableStr(data, 'resolvedAt', 50) &&
+             isValidOptionalNullableStr(data, 'resolvedByName', 100) &&
+             isValidStr(data.lastMessageText, 0, 2000) &&
+             isValidStr(data.lastMessageAt, 1, 50) &&
+             isValidSenderRole(data.lastMessageSenderRole) &&
+             (!('serverUpdatedAt' in data) || data.serverUpdatedAt is timestamp);
+    }
+
+    function isValidTicketMessage(data) {
+      return hasOnlyAllowedFields([
+               'senderRole', 'senderName', 'text', 'imageDataUrl',
+               'audioNoteLabel', 'createdAt', 'readBy'
+             ]) &&
+             hasRequiredFields([
+               'senderRole', 'senderName', 'text', 'createdAt', 'readBy'
+             ]) &&
+             isValidSenderRole(data.senderRole) &&
+             isValidStr(data.senderName, 1, 100) &&
+             isValidStr(data.text, 0, 4000) &&
+             isValidOptionalNullableStr(data, 'imageDataUrl', 900000) &&
+             isValidOptionalNullableStr(data, 'audioNoteLabel', 200) &&
+             isValidStr(data.createdAt, 1, 50) &&
+             data.readBy is list &&
+             data.readBy.size() <= 10;
+    }
+
+    function isValidRoomSubscriberStatusSync(data) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'physicalStatus', 'physicalStatusReason', 'isDirty', 'updatedAt'
+             ]) &&
+             (!('physicalStatus' in data) || isValidStr(data.physicalStatus, 1, 40)) &&
+             (!('physicalStatusReason' in data) || isValidStr(data.physicalStatusReason, 0, 500)) &&
+             (!('isDirty' in data) || data.isDirty is bool) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Phone subscriptions:
+    // - Phone subscribers (no Firebase Auth) can verify their own number via `get`.
+    // - Only authenticated PMS users can list, create, update, or delete subscriptions.
+    match /phone_subscriptions/{phoneId} {
+      allow get: if true;
+      allow list: if isAuthenticated();
+      allow create, update: if isAuthenticated() && isValidPhoneSubscription(request.resource.data);
+      allow delete: if isAuthenticated();
+    }
+
+    // Technical maintenance tickets & messages:
+    // - Accessible to both authenticated PMS users and phone-number subscribers.
+    match /tickets/{ticketId} {
+      allow read: if true;
+      allow create: if isValidTechTicket(request.resource.data);
+      allow update: if isValidTechTicket(request.resource.data) &&
+                       areImmutableFieldsUnchanged([
+                         'ticketCode', 'roomNumber', 'createdByRole',
+                         'createdByName', 'createdAt'
+                       ]);
+      allow delete: if isAuthenticated();
+
+      match /messages/{messageId} {
+        allow read: if true;
+        allow create: if isValidTicketMessage(request.resource.data);
+        allow update: if isValidTicketMessage(request.resource.data) &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']);
+        allow delete: if isAuthenticated();
+      }
+    }
+
+    // Housekeeping tickets & messages:
+    // - Accessible to both authenticated PMS users and phone-number subscribers.
+    match /hk_tickets/{ticketId} {
+      allow read: if true;
+      allow create: if isValidHkTicket(request.resource.data);
+      allow update: if isValidHkTicket(request.resource.data) &&
+                       areImmutableFieldsUnchanged([
+                         'ticketCode', 'roomNumber', 'createdByRole',
+                         'createdByName', 'createdAt'
+                       ]);
+      allow delete: if isAuthenticated();
+
+      match /messages/{messageId} {
+        allow read: if true;
+        allow create: if isValidTicketMessage(request.resource.data);
+        allow update: if isValidTicketMessage(request.resource.data) &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']);
+        allow delete: if isAuthenticated();
+      }
+    }
+
+    // Rooms:
+    // - Phone subscribers can read rooms and sync status fields (physicalStatus, physicalStatusReason, isDirty, updatedAt).
+    // - Authenticated PMS users retain full create/update/delete access.
+    match /rooms/{roomId} {
+      allow read: if true;
+      allow create, delete: if isAuthenticated();
+      allow update: if isAuthenticated() || isValidRoomSubscriberStatusSync(request.resource.data);
+    }
+
+    // All other PMS collections (reservations, pms_settings, audit_logs, room_requests, etc.)
+    // strictly require Firebase Authentication.
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if isAuthenticated();
     }
   }
 }

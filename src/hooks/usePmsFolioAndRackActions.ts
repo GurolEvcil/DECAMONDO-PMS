@@ -27,6 +27,8 @@ import {
 
 
 import type { ChannelConnectionConfig, OtaWebhookEventLog, OtaProvider } from "../types/pms";
+import { syncRoomNoteToTechTicket } from "../services/ticketMessagingService";
+import { syncRoomNoteToHkTicket } from "../services/hkMessagingService";
 import {
   normalizeAccommodationType,
   isDayUseAccommodation,
@@ -560,6 +562,29 @@ export function usePmsFolioAndRackActions(base: any) {
             updatedAt: serverTimestamp(),
           });
         }
+      }
+
+      const occLabelForTicket = g ? "Dolu" : rm.physicalStatus === "OUT_OF_ORDER" ? "Arızalı (OOO)" : "Boş";
+      const creatorLabel = currentUser?.displayName || currentUser?.email?.split("@")[0] || "Resepsiyon";
+      for (const n of cleanTeknik) {
+        void syncRoomNoteToTechTicket({
+          roomNumber: rm.roomNumber,
+          noteId: n.id,
+          text: n.text,
+          solved: Boolean(n.solved),
+          occupancyLabel: occLabelForTicket,
+          creatorName: creatorLabel,
+        }).catch(() => {});
+      }
+      for (const n of cleanHk) {
+        void syncRoomNoteToHkTicket({
+          roomNumber: rm.roomNumber,
+          noteId: n.id,
+          text: n.text,
+          solved: Boolean(n.solved),
+          occupancyLabel: occLabelForTicket,
+          creatorName: creatorLabel,
+        }).catch(() => {});
       }
 
       for (const aud of rackOperationDraft.pendingAuditLogs) {
@@ -1937,6 +1962,30 @@ export function usePmsFolioAndRackActions(base: any) {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+    }
+
+    const creatorLabel = currentUser?.displayName || currentUser?.email?.split("@")[0] || "Resepsiyon";
+    const isOccupied = reservations.some((r) => r.lifecycle === "INHOUSE" && r.roomNumber === roomNumber);
+    const occLabelForTicket = isOccupied ? "Dolu" : "Boş";
+    for (const n of cleanTeknik) {
+      void syncRoomNoteToTechTicket({
+        roomNumber,
+        noteId: n.id,
+        text: n.text,
+        solved: Boolean(n.solved),
+        occupancyLabel: occLabelForTicket,
+        creatorName: creatorLabel,
+      }).catch(() => {});
+    }
+    for (const n of cleanHk) {
+      void syncRoomNoteToHkTicket({
+        roomNumber,
+        noteId: n.id,
+        text: n.text,
+        solved: Boolean(n.solved),
+        occupancyLabel: occLabelForTicket,
+        creatorName: creatorLabel,
+      }).catch(() => {});
     }
   };
 

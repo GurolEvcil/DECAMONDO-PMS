@@ -65,6 +65,12 @@ import ProfilesModule from "./components/ProfilesModule";
 import LostAndFoundModule from "./components/LostAndFoundModule";
 import MinibarPosModule from "./components/MinibarPosModule";
 import PreventiveMaintenanceModule from "./components/PreventiveMaintenanceModule";
+import TechMessagingPanel from "./components/TechMessagingPanel";
+import HkMessagingPanel from "./components/HkMessagingPanel";
+import PhoneSubscriberPortal from "./components/PhoneSubscriberPortal";
+import CrossDeptAlertOverlay from "./components/CrossDeptAlertOverlay";
+import { syncRoomNoteToTechTicket } from "./services/ticketMessagingService";
+import { syncRoomNoteToHkTicket } from "./services/hkMessagingService";
 import RatePlansModule from "./components/RatePlansModule";
 import SettingsPermissionsPanel from "./components/SettingsPermissionsPanel";
 import ChannelManagerModule from "./components/ChannelManagerModule";
@@ -1011,6 +1017,79 @@ React.useEffect(() => {
 
   const [isProfileModalOpen, setIsProfileModalOpen] = React.useState<boolean>(true);
   const [isAiAssistantOpen, setIsAiAssistantOpen] = React.useState<boolean>(false);
+  const [isApkPhoneMode, setIsApkPhoneMode] = React.useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("apk") === "1") return true;
+    if (params.get("google") === "1") return false;
+    const host = window.location.hostname || "";
+    const isLocalIp = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+    return isLocalIp;
+  });
+
+  const syncedLegacyNotesRef = React.useRef<Set<string>>(new Set());
+  React.useEffect(() => {
+    if (!currentUser || currentUser.isAnonymous) return;
+    const creatorLabel =
+      currentUser.displayName || currentUser.email?.split("@")[0] || "Resepsiyon";
+
+    Object.entries(activeInhouseRoomRequests || {}).forEach(([docKey, req]) => {
+      if (!req) return;
+      const roomNo = String((req as any).roomNumber || docKey);
+      const isOccupied = reservations.some(
+        (r) => r.lifecycle === "INHOUSE" && r.roomNumber === roomNo
+      );
+      const occLabel = isOccupied ? "Dolu" : "Boş";
+
+      const hkList = Array.isArray(req.hkNotes) ? req.hkNotes : [];
+      hkList.forEach((n) => {
+        const key = `hk_${roomNo}_${n.id}_${Boolean(n.solved)}`;
+        if (syncedLegacyNotesRef.current.has(key)) return;
+        syncedLegacyNotesRef.current.add(key);
+        void syncRoomNoteToHkTicket({
+          roomNumber: roomNo,
+          noteId: n.id,
+          text: n.text,
+          solved: Boolean(n.solved),
+          occupancyLabel: occLabel,
+          creatorName: creatorLabel,
+        }).catch(() => {});
+      });
+
+      const techList = Array.isArray(req.teknikNotes) ? req.teknikNotes : [];
+      techList.forEach((n) => {
+        const key = `tech_${roomNo}_${n.id}_${Boolean(n.solved)}`;
+        if (syncedLegacyNotesRef.current.has(key)) return;
+        syncedLegacyNotesRef.current.add(key);
+        void syncRoomNoteToTechTicket({
+          roomNumber: roomNo,
+          noteId: n.id,
+          text: n.text,
+          solved: Boolean(n.solved),
+          occupancyLabel: occLabel,
+          creatorName: creatorLabel,
+        }).catch(() => {});
+      });
+    });
+
+    rooms.forEach((rm) => {
+      if (!rm.isDirty) return;
+      const key = `dirty_${rm.roomNumber}`;
+      if (syncedLegacyNotesRef.current.has(key)) return;
+      syncedLegacyNotesRef.current.add(key);
+      const isOccupied = reservations.some(
+        (r) => r.lifecycle === "INHOUSE" && r.roomNumber === rm.roomNumber
+      );
+      void syncRoomNoteToHkTicket({
+        roomNumber: rm.roomNumber,
+        noteId: "dirty_room",
+        text: "Oda kirli — temizlik bekliyor",
+        solved: false,
+        occupancyLabel: isOccupied ? "Dolu" : "Boş",
+        creatorName: "PMS Oda Rack",
+      }).catch(() => {});
+    });
+  }, [currentUser, activeInhouseRoomRequests, rooms, reservations]);
 
   if (!authReady) {
     return (
@@ -1020,6 +1099,19 @@ React.useEffect(() => {
           <span>DeCamondo Bosphorus Hotel PMS · Cloud Firestore bağlantısı hazırlanıyor...</span>
         </div>
       </div>
+    );
+  }
+
+  if (isApkPhoneMode || currentUser?.isAnonymous) {
+    return (
+      <PhoneSubscriberPortal
+        onBackToGoogleLogin={() => {
+          if (currentUser?.isAnonymous) {
+            void signOut(auth);
+          }
+          setIsApkPhoneMode(false);
+        }}
+      />
     );
   }
 
@@ -1068,6 +1160,14 @@ React.useEffect(() => {
             >
               <LogIn className="w-4 h-4" />
               <span>{authBusy ? "Oturum Açılıyor..." : "Google ile Giriş Yap"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsApkPhoneMode(true)}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs tracking-wide shadow-xs cursor-pointer"
+            >
+              <span>APK / Telefon Numarası ile Giriş (Google İzni Gerekmez)</span>
             </button>
           </div>
         </div>
@@ -1633,6 +1733,43 @@ React.useEffect(() => {
                 </div>
               </div>
 
+              <TechMessagingPanel
+                rooms={rooms.map((rm) => {
+                  const activeRes = reservations.find(
+                    (res) =>
+                      res.roomNumber === rm.roomNumber &&
+                      res.lifecycle === "INHOUSE"
+                  );
+                  const occupancyLabel = activeRes
+                    ? activeRes.checkOut === systemToday
+                      ? "Due Out (Çıkış Bekliyor)"
+                      : "Dolu"
+                    : rm.physicalStatus === "OUT_OF_ORDER"
+                      ? "Arızalı (OOO)"
+                      : "Boş";
+                  return {
+                    roomNumber: rm.roomNumber,
+                    physicalStatus: rm.physicalStatus,
+                    isDirty: rm.isDirty,
+                    occupancyLabel,
+                  };
+                })}
+                currentUserRole={
+                  currentUserRole === "TECHNICIAN"
+                    ? "TECHNICIAN"
+                    : currentUserRole === "HOUSEKEEPING"
+                      ? "HOUSEKEEPING"
+                      : currentUserRole === "MANAGER"
+                        ? "MANAGER"
+                        : "RECEPTION"
+                }
+                currentUserName={
+                  currentUser?.displayName ||
+                  currentUser?.email?.split("@")[0] ||
+                  "Personel"
+                }
+              />
+
               {/* 1. TEKNİK SERVİSE ÖZEL BİLDİRİM KARTLARI */}
               {techRequestEntries.length > 0 && (
                 <div className="flex flex-col gap-2">
@@ -1837,27 +1974,65 @@ React.useEffect(() => {
           );
         })()}
 {activeModule === "HOUSEKEEPING" && (
-          <HkModuleErrorBoundary><HousekeepingDashboard
-            rooms={rooms}
-            reservations={resolvedReservations}
-            categories={categories}
-            roomRequests={activeInhouseRoomRequests}
-            roomChangeLogs={roomChangeLogs}
-            onUpdateRoomChangeReason={handleUpdateRoomChangeReason}
-            onOpenRoomOperationCard={(rmNo) => {
-              const rm = rooms.find((r) => r.roomNumber === rmNo);
-              if (rm) handleOpenRackCard(rm);
-            }}
-            systemToday={systemToday}
-            formatTrDate={formatTrDate}
-            onBulkMarkClean={handleBulkMarkRoomsClean}
-            onOpenRoomCard={(rm) => {
-              handleModuleChange("INHOUSE_RACK");
-              handleOpenRackCard(rm);
-            }}
-            onOpenStatusHistory={(rmNo) => setHistoryPanelRoomNumber(rmNo)}
-            onNavigateToRack={() => handleModuleChange("INHOUSE_RACK")}
-          /></HkModuleErrorBoundary>
+          <div className="space-y-4">
+            <HkMessagingPanel
+              rooms={rooms.map((rm) => {
+                const activeRes = reservations.find(
+                  (res) =>
+                    res.roomNumber === rm.roomNumber &&
+                    res.lifecycle === "INHOUSE"
+                );
+                const occupancyLabel = activeRes
+                  ? activeRes.checkOut === systemToday
+                    ? "Due Out (Çıkış Bekliyor)"
+                    : "Dolu"
+                  : rm.physicalStatus === "OUT_OF_ORDER"
+                    ? "Arızalı (OOO)"
+                    : "Boş";
+                return {
+                  roomNumber: rm.roomNumber,
+                  physicalStatus: rm.physicalStatus,
+                  isDirty: rm.isDirty,
+                  occupancyLabel,
+                };
+              })}
+              currentUserRole={
+                currentUserRole === "HOUSEKEEPING"
+                  ? "HOUSEKEEPING"
+                  : currentUserRole === "TECHNICIAN"
+                    ? "TECHNICIAN"
+                    : currentUserRole === "MANAGER"
+                      ? "MANAGER"
+                      : "RECEPTION"
+              }
+              currentUserName={
+                currentUser?.displayName ||
+                currentUser?.email?.split("@")[0] ||
+                "Personel"
+              }
+            />
+            <HkModuleErrorBoundary><HousekeepingDashboard
+              rooms={rooms}
+              reservations={resolvedReservations}
+              categories={categories}
+              roomRequests={activeInhouseRoomRequests}
+              roomChangeLogs={roomChangeLogs}
+              onUpdateRoomChangeReason={handleUpdateRoomChangeReason}
+              onOpenRoomOperationCard={(rmNo) => {
+                const rm = rooms.find((r) => r.roomNumber === rmNo);
+                if (rm) handleOpenRackCard(rm);
+              }}
+              systemToday={systemToday}
+              formatTrDate={formatTrDate}
+              onBulkMarkClean={handleBulkMarkRoomsClean}
+              onOpenRoomCard={(rm) => {
+                handleModuleChange("INHOUSE_RACK");
+                handleOpenRackCard(rm);
+              }}
+              onOpenStatusHistory={(rmNo) => setHistoryPanelRoomNumber(rmNo)}
+              onNavigateToRack={() => handleModuleChange("INHOUSE_RACK")}
+            /></HkModuleErrorBoundary>
+          </div>
         )}
         {activeModule === "GUEST_CRM" && (
           <div className="space-y-3">
@@ -2413,6 +2588,12 @@ React.useEffect(() => {
           />
         );
       })()}
+
+      <CrossDeptAlertOverlay
+        onSelectChannel={(dept) => {
+          handleModuleChange(dept === "TECH" ? "TEKNIK_SERVIS" : "HOUSEKEEPING");
+        }}
+      />
     </div>
   );
 }

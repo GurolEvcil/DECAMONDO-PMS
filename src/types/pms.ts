@@ -546,3 +546,167 @@ export function extractStayGuestProfileRows<
   return rows;
 }
 
+// ============================================================================
+// RESEPSİYON & TEKNİK SERVİS ODA BAZLI ARIZA MESAJLAŞMA VERİ MODELİ
+// ============================================================================
+
+export type TicketCategory = "HVAC" | "ELECTRICAL" | "PLUMBING" | "LOCK" | "OTHER";
+export type TicketPriority = "URGENT" | "HIGH" | "NORMAL" | "LOW";
+export type TicketStatus = "OPEN" | "IN_PROGRESS" | "RESOLVED";
+export type TicketSenderRole =
+  | "RECEPTION"
+  | "TECHNICIAN"
+  | "HOUSEKEEPING"
+  | "MANAGER"
+  | "SYSTEM";
+
+export interface MaintenanceTicket {
+  id: string;
+  ticketCode: string;
+  roomNumber: string;
+  occupancyLabel: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+  slaMinutes: number;
+  slaDeadlineAt: string;
+  status: TicketStatus;
+  description: string;
+  assignedTechnician: string | null;
+  pmsRoomRefId: string;
+  pmsRoomStatus: string;
+  setRoomOutOfService: boolean;
+  createdByRole: TicketSenderRole;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt?: string;
+  resolvedAt?: string | null;
+  resolvedByName?: string | null;
+  lastMessageText: string;
+  lastMessageAt: string;
+  lastMessageSenderRole: TicketSenderRole;
+}
+
+export interface TicketMessage {
+  id: string;
+  senderRole: TicketSenderRole;
+  senderName: string;
+  text: string;
+  imageDataUrl?: string | null;
+  audioNoteLabel?: string | null;
+  createdAt: string;
+  readBy: string[];
+}
+
+export const TICKET_CATEGORY_OPTIONS: Array<{
+  id: TicketCategory;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: "HVAC", label: "Klima / HVAC", shortLabel: "Klima" },
+  { id: "ELECTRICAL", label: "Elektrik", shortLabel: "Elektrik" },
+  { id: "PLUMBING", label: "Tesisat / Su", shortLabel: "Tesisat" },
+  { id: "LOCK", label: "Kapı / Kilit", shortLabel: "Kilit" },
+  { id: "OTHER", label: "Diğer Arıza", shortLabel: "Diğer" },
+];
+
+export const TICKET_PRIORITY_OPTIONS: Array<{
+  id: TicketPriority;
+  label: string;
+  slaMinutes: number;
+  badgeText: string;
+}> = [
+  { id: "URGENT", label: "Acil", slaMinutes: 15, badgeText: "ACİL" },
+  { id: "HIGH", label: "Yüksek", slaMinutes: 45, badgeText: "YÜKSEK" },
+  { id: "NORMAL", label: "Normal", slaMinutes: 120, badgeText: "NORMAL" },
+  { id: "LOW", label: "Düşük", slaMinutes: 1440, badgeText: "DÜŞÜK" },
+];
+
+// ============================================================================
+// RESEPSİYON & HOUSEKEEPING ODA BAZLI MESAJLAŞMA VERİ MODELİ
+// ============================================================================
+
+export type HkTicketCategory =
+  | "CHECKOUT_CLEAN"
+  | "STAYOVER_CLEAN"
+  | "VIP_PREP"
+  | "INSPECTION"
+  | "LINEN_AMENITY"
+  | "TURNDOWN";
+
+export type HkTicketPriority = "VIP_ARRIVAL" | "URGENT" | "NORMAL" | "LOW";
+
+export interface HkTicket {
+  id: string;
+  ticketCode: string;
+  roomNumber: string;
+  occupancyLabel: string;
+  category: HkTicketCategory;
+  priority: HkTicketPriority;
+  slaMinutes: number;
+  slaDeadlineAt: string;
+  status: TicketStatus;
+  description: string;
+  assignedHousekeeper: string | null;
+  pmsRoomRefId: string;
+  pmsRoomDirty: boolean;
+  markRoomDirtyOnOpen: boolean;
+  createdByRole: TicketSenderRole;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt?: string;
+  resolvedAt?: string | null;
+  resolvedByName?: string | null;
+  lastMessageText: string;
+  lastMessageAt: string;
+  lastMessageSenderRole: TicketSenderRole;
+}
+
+export const HK_CATEGORY_OPTIONS: Array<{
+  id: HkTicketCategory;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: "CHECKOUT_CLEAN", label: "Çıkış Temizliği (C/O)", shortLabel: "C/O Temizlik" },
+  { id: "STAYOVER_CLEAN", label: "Konaklayan / Çarşaf", shortLabel: "Konaklayan" },
+  { id: "VIP_PREP", label: "VIP / Ekstra Yatak", shortLabel: "VIP Hazırlık" },
+  { id: "INSPECTION", label: "Kontrol / Onay", shortLabel: "Kontrol" },
+  { id: "LINEN_AMENITY", label: "Havlu / Buklet Eksik", shortLabel: "Buklet/Havlu" },
+  { id: "TURNDOWN", label: "Turndown Servisi", shortLabel: "Turndown" },
+];
+
+export const HK_PRIORITY_OPTIONS: Array<{
+  id: HkTicketPriority;
+  label: string;
+  slaMinutes: number;
+  badgeText: string;
+}> = [
+  { id: "VIP_ARRIVAL", label: "Erken Giriş / VIP", slaMinutes: 15, badgeText: "VIP" },
+  { id: "URGENT", label: "Acil Talep", slaMinutes: 20, badgeText: "ACİL" },
+  { id: "NORMAL", label: "Standart Temizlik", slaMinutes: 45, badgeText: "STANDART" },
+  { id: "LOW", label: "Gün İçi Rutin", slaMinutes: 120, badgeText: "RUTİN" },
+];
+
+// ============================================================================
+// TELEFON NUMARASI ABONELİĞİ (APK / GOOGLE YETKİSİZ ANLIK MESAJLAŞMA)
+// ============================================================================
+
+export type SubscriptionChannel = "TECH" | "HK";
+
+export interface PhoneSubscription {
+  id: string;
+  phone: string;
+  normalizedPhone: string;
+  name: string;
+  role: TicketSenderRole;
+  channels: SubscriptionChannel[];
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+
+
+
