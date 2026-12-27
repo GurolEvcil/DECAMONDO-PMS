@@ -875,14 +875,12 @@ function DecamondoBosphorusPmsInner() {
     isAuthorizedStaff,
     isClosingDay,
     isFetchingRates,
-    isModuleTransitioning,
     isPrimaryAdmin,
     isRollingBackEod,
     isSubmittingBulkCheckOut,
     lostFoundItems,
     maintenanceTasks,
     moduleCounts,
-    moduleProgressKey,
     nextBusinessDate,
     nowMs,
     onlyDirtyRack,
@@ -1225,10 +1223,6 @@ React.useEffect(() => {
 
   return (
     <div className="min-h-screen bg-[var(--pms-surface-bg)] text-slate-900 flex flex-col transition-colors relative overflow-x-hidden">
-      {/* Modül Geçiş İlerleme Çizgisi */}
-      {isModuleTransitioning && (
-        <div key={moduleProgressKey} className="absolute top-0 left-0 h-[2px] bg-[var(--pms-accent)] z-[200] animate-pms-progress pointer-events-none" />
-      )}
       {/* İLK AÇILIŞ KULLANICI PROFİLİ SEÇİM POP-UP'I (ARKA PLAN BLUR) */}
       {isPrimaryAdmin && isProfileModalOpen && (
         <div
@@ -1314,7 +1308,7 @@ React.useEffect(() => {
       )}
 
       {/* ÜST GEZİNTİ ÇUBUĞU — TEK BİRLEŞİK SÜRÜKLE-BIRAK ÇUBUĞU */}
-      {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={setActiveModule} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<header className="bg-[var(--pms-header-bg)] text-[var(--pms-header-text)] border-b border-white/10 px-4 lg:px-6 py-3 no-print transition-colors">
+      {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={handleModuleChange} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<header className="bg-[var(--pms-header-bg)] text-[var(--pms-header-text)] border-b border-white/10 px-4 lg:px-6 py-3 no-print transition-colors">
       {currentUserRole === 'HOUSEKEEPING' && (
         <style>{`@media (max-width: 767px) { .hkMobileCleanHeader ~ * .overflow-x-auto .hkMobileCleanHeader ~ * .pms-desktop-only, .hkMobileCleanHeader ~ * [data-desktop-only='true'] { display: none !important; } .hkMobileCleanHeader ~ * { max-width: 100vw !important; overflow-x: hidden !important; padding-bottom: 5.25rem !important; } }`}</style>
       )}
@@ -1350,7 +1344,7 @@ React.useEffect(() => {
                 <span className="text-slate-500">·</span>
                 <span className="font-mono text-slate-400">20 Oda / 4 Kat</span>
               </div>
-              {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={setActiveModule} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<><button
+              {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={handleModuleChange} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<><button
                 type="button"
                 onClick={() => { if (isPrimaryAdmin) setIsProfileModalOpen(true); }}
                 title={isPrimaryAdmin ? "Kullanıcı profilini değiştir" : undefined}
@@ -1502,7 +1496,7 @@ React.useEffect(() => {
                             <button
                               type="button"
                               onClick={() => {
-                                setActiveModule("END_OF_DAY");
+                                handleModuleChange("END_OF_DAY");
                                 setEodSyncLog(null);
                                 setEodSyncError(null);
                                 setIsEodModalOpen(true);
@@ -1605,7 +1599,16 @@ React.useEffect(() => {
       )}
 
       {/* ANA İÇERİK ALANI */}
-      <main key={activeModule} className={`flex-1 w-full max-w-none mx-auto px-2 sm:px-3 lg:px-4 py-4 flex flex-col gap-3 animate-pms-page ${receiptModalRes ? "no-print" : ""}`}>
+      {(() => {
+        const supportsViewTransition =
+          typeof document !== "undefined" && "startViewTransition" in document;
+        return (
+      <main
+        id="pms-main-content"
+        tabIndex={-1}
+        key={supportsViewTransition ? undefined : activeModule}
+        className={`flex-1 w-full max-w-none mx-auto px-2 sm:px-3 lg:px-4 py-4 flex flex-col gap-3 focus:outline-none ${supportsViewTransition ? "pms-module-stage" : "pms-module-fallback-enter"} ${receiptModalRes ? "no-print" : ""}`}
+      >
         {!firestoreLoaded && (
           <div className="flex items-center gap-2 px-4 py-2 rounded-md border border-sky-200 bg-sky-50 text-sky-900 text-xs font-semibold no-print">
             <Clock className="w-3.5 h-3.5 text-sky-600 animate-spin shrink-0" />
@@ -2480,6 +2483,8 @@ React.useEffect(() => {
           />
         )}
       </main>
+        );
+      })()}
 
       {/* ================================================================== */}
       {/* REZERVASYON OLUŞTURMA / DÜZENLEME MODALI                           */}
