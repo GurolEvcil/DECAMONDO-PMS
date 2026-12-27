@@ -1366,18 +1366,31 @@ React.useEffect(() => {
           </div>
 
           {/* 6 Kategorize Sütunlu Üst Çubuk - Sürükle Bırak ve Dikey Dizilim */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 rounded-[var(--pms-radius)] border border-black overflow-hidden bg-black">
-            {(
-              [
-                { key: "col1", title: "Siyah", bg: "bg-black" },
-                { key: "col2", title: "Koyu Slate", bg: "bg-[#1e293b]" },
-                { key: "col3", title: "Gri", bg: "bg-[#4a4a4a]" },
-                { key: "col4", title: "Antrasit", bg: "bg-[#1e2229]" },
-                { key: "col5", title: "Koyu Çelik", bg: "bg-[#2b3440]" },
-                { key: "col6", title: "Koyu Bej", bg: "bg-[#4a4036]" },
-              ] as const
-            ).map((colMeta, cIdx, arr) => {
-              if (!Object.values(headerCols).flat().includes("TEKNIK_SERVIS") && colMeta.key === "col4") headerCols.col4.push("TEKNIK_SERVIS"); const colItems = headerCols[colMeta.key].filter((id) => { if (currentUserRole === "HOUSEKEEPING") return ["HOUSEKEEPING", "RAPORLAR", "TALEPLER", "LOST_AND_FOUND", "LOGOUT"].includes(id); if (currentUserRole === "TECHNICIAN") return ["TEKNIK_SERVIS", "TALEPLER", "RAPORLAR", "LOGOUT"].includes(id); if ((id === "RATE_PLANS" || id === "CHANNEL_MANAGER") && currentUserRole !== "REZERVASYON") return false; if (!isPrimaryAdmin && id === "SETTINGS") return false; if (!activeRolePerms.canRunEndOfDay && id === "END_OF_DAY") return false; return true; });
+          {(() => {
+            const allCols = [
+              { key: "col1", title: "Siyah", bg: "bg-black" },
+              { key: "col2", title: "Koyu Slate", bg: "bg-[#1e293b]" },
+              { key: "col3", title: "Gri", bg: "bg-[#4a4a4a]" },
+              { key: "col4", title: "Antrasit", bg: "bg-[#1e2229]" },
+              { key: "col5", title: "Koyu Çelik", bg: "bg-[#2b3440]" },
+              { key: "col6", title: "Koyu Bej", bg: "bg-[#4a4036]" },
+            ] as const;
+            const filterColItems = (colKey: (typeof allCols)[number]["key"]) => {
+              if (!Object.values(headerCols).flat().includes("TEKNIK_SERVIS") && colKey === "col4") headerCols.col4.push("TEKNIK_SERVIS");
+              return headerCols[colKey].filter((id) => {
+                if (currentUserRole === "HOUSEKEEPING") return ["HOUSEKEEPING", "RAPORLAR", "TALEPLER", "LOST_AND_FOUND", "LOGOUT"].includes(id);
+                if (currentUserRole === "TECHNICIAN") return ["TEKNIK_SERVIS", "TALEPLER", "RAPORLAR", "LOGOUT"].includes(id);
+                if ((id === "RATE_PLANS" || id === "CHANNEL_MANAGER") && currentUserRole !== "REZERVASYON") return false;
+                if (!isPrimaryAdmin && id === "SETTINGS") return false;
+                if (!activeRolePerms.canRunEndOfDay && id === "END_OF_DAY") return false;
+                return true;
+              });
+            };
+            const visibleCols = allCols.filter((c) => c.key !== "col6" || isPrimaryAdmin || filterColItems("col6").length > 0);
+            return (
+          <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 ${visibleCols.length === 6 ? "lg:grid-cols-6" : "lg:grid-cols-5"} rounded-[var(--pms-radius)] border border-black overflow-hidden bg-black`}>
+            {visibleCols.map((colMeta, cIdx, arr) => {
+              const colItems = filterColItems(colMeta.key);
               return (
                 <div
                   key={colMeta.key}
@@ -1537,6 +1550,8 @@ React.useEffect(() => {
               );
             })}
           </div>
+            );
+          })()}
         </div>
       </header>)}
 
