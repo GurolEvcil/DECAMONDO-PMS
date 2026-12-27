@@ -1,4 +1,5 @@
 import { fetchTcmbTodayXmlRates } from "../services/tcmbXmlRates";
+import { flushSync } from "react-dom";
 import {
   useState,
   useMemo,
@@ -173,17 +174,46 @@ export function useDecamondoPmsController() {
   const [firestoreLoaded, setFirestoreLoaded] = useState(false);
 
   const [activeModule, setActiveModule] = useState<MainModule>("DASHBOARD");
-  const [isModuleTransitioning, setIsModuleTransitioning] = useState(false);
-  const [moduleProgressKey, setModuleProgressKey] = useState(0);
 
   const handleModuleChange = (mod: MainModule) => {
     if (mod === activeModule) return;
-    setActiveModule(mod);
-    setIsModuleTransitioning(true);
-    setModuleProgressKey((prev) => prev + 1);
-    setTimeout(() => {
-      setIsModuleTransitioning(false);
-    }, 200);
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const focusMainContainer = () => {
+      if (typeof document === "undefined") return;
+      const mainEl = document.getElementById("pms-main-content");
+      if (mainEl) mainEl.focus({ preventScroll: true });
+    };
+
+    const startVT =
+      typeof document !== "undefined" &&
+      !prefersReducedMotion &&
+      "startViewTransition" in document
+        ? (
+            document as Document & {
+              startViewTransition: (cb: () => void) => { finished: Promise<void> };
+            }
+          ).startViewTransition.bind(document)
+        : null;
+
+    if (!startVT) {
+      setActiveModule(mod);
+      if (typeof requestAnimationFrame !== "undefined") {
+        requestAnimationFrame(focusMainContainer);
+      }
+      return;
+    }
+
+    const transition = startVT(() => {
+      flushSync(() => {
+        setActiveModule(mod);
+      });
+    });
+
+    transition.finished.catch(() => {}).finally(focusMainContainer);
   };
   const [headerCols, setHeaderCols] = useState<{
     col1: TopBarItemId[];
@@ -2329,7 +2359,6 @@ export function useDecamondoPmsController() {
     isClosingDay,
     isEodModalOpen,
     isFetchingRates,
-    isModuleTransitioning,
     isReinstatingCheckOut,
     isRevertingRackOperation,
     isRollingBackEod,
@@ -2343,7 +2372,6 @@ export function useDecamondoPmsController() {
     lastNotifiedTeknikAlertSigRef,
     lostFoundItems,
     maintenanceTasks,
-    moduleProgressKey,
     newReqDept,
     newReqText,
     newReqWakeupTime,
@@ -3387,7 +3415,6 @@ export function useDecamondoPmsController() {
     isDateLockedByEod,
     isEodModalOpen,
     isFetchingRates,
-    isModuleTransitioning,
     isPrimaryAdmin,
     isReinstatingCheckOut,
     isRevertingRackOperation,
@@ -3406,7 +3433,6 @@ export function useDecamondoPmsController() {
     maintenanceTasks,
     matchedStaffMember,
     moduleCounts,
-    moduleProgressKey,
     newReqDept,
     newReqText,
     newReqWakeupTime,
