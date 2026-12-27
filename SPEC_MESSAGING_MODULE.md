@@ -1,7 +1,7 @@
-# StayFlow PMS — Resepsiyon & Teknik Servis Mesajlaşma Modülü Spesifikasyonu
+# DECAMONDO-PMS — Resepsiyon & Teknik Servis Mesajlaşma Modülü Spesifikasyonu
 
 ## 1. Proje ve Entegrasyon Hedefi
-- **Ana Uygulama:** StayFlow PMS (`stayflow-pms-9add4` / `DECAMONDO-PMS`)
+- **Ana Uygulama:** DECAMONDO-PMS (Firebase Proje ID: `stayflow-pms-9add4`)
 - **Faz 1 (Aktif):** Mevcut Web PMS (Resepsiyon arayüzü + Mobil/Saha `TECHNICIAN` görünümü) içine tam entegrasyon.
 - **Faz 2 (Planlanan):** Aynı Firestore veri modeli üzerinden ayrı Android APK (Flutter / React Native) istemcisi ve Blaze planı sonrası Cloud Functions + Cloud Storage geçişi.
 - **Çift Yönlü Senkronizasyon:**
