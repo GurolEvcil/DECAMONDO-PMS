@@ -1269,7 +1269,7 @@ export function openPrintableReportWindow(params: {
         <button class="print-btn" onclick="window.print()">YAZDIR</button>
       </div>
       <div class="header">
-        <h1>StayFlow Luxury Hotel &amp; Suites — ${escapeReportHtml(title)}</h1>
+        <h1>DECAMONDO-PMS — ${escapeReportHtml(title)}</h1>
         <p>Rapor Tarihi: <strong>${escapeReportHtml(selectedDate)}</strong> (${escapeReportHtml(formatTrDate(selectedDate))})</p>
       </div>
       ${summaryHtml}
