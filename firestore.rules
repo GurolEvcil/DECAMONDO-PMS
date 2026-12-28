@@ -1124,7 +1124,7 @@ service cloud.firestore {
     // 3-Yönlü Departmanlar Arası Canlı Bildirimler (saha aboneleri dahil)
     match /cross_dept_notifications/{notifId} {
       allow read, create: if true;
-      allow update: if isAuthenticated();
+      allow update: if isAuthenticated() || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readByRoles']);
       allow delete: if false;
     }
 

@@ -2669,6 +2669,7 @@ React.useEffect(() => {
       })()}
 
       <CrossDeptAlertOverlay
+        currentUserRole={currentUserRole}
         onSelectChannel={(dept) => {
           handleModuleChange(dept === "TECH" ? "TEKNIK_SERVIS" : "HOUSEKEEPING");
         }}

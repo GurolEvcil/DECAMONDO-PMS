@@ -1,3 +1,7 @@
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "../firebase";
+import { normalizeDepartment } from "../utils/departmentRole";
+import { shouldTriggerCrossDeptSound, type TriDepartment } from "../utils/triDeptOps";
 import React, { useEffect, useRef, useState } from "react";
 import { Bell, CheckCircle2, Sparkles, Wrench, X } from "lucide-react";
 import { auth } from "../firebase";
@@ -22,6 +26,7 @@ export interface CrossDeptAlertItem {
 
 interface CrossDeptAlertOverlayProps {
   onSelectChannel?: (dept: "TECH" | "HK") => void;
+  currentUserRole?: string;
 }
 
 let sharedAudioCtx: AudioContext | null = null;
@@ -118,7 +123,10 @@ function showBrowserNotification(title: string, body: string) {
 
 export default function CrossDeptAlertOverlay({
   onSelectChannel,
+  currentUserRole,
 }: CrossDeptAlertOverlayProps) {
+  const sessionStartedAtRef = useRef<number>(Date.now());
+  const playedCrossKeysRef = useRef<Set<string>>(new Set());
   const [alerts, setAlerts] = useState<CrossDeptAlertItem[]>([]);
 
   const techInitRef = useRef(false);
@@ -161,6 +169,62 @@ export default function CrossDeptAlertOverlay({
     }
     setAlerts((prev) => [item, ...prev].slice(0, 4));
   };
+
+  // 3-Yönlü Oda Statü ve Departmanlar Arası Canlı Bildirim Dinleyicisi
+  useEffect(() => {
+    const viewerDept: TriDepartment = normalizeDepartment(currentUserRole);
+    const q = query(
+      collection(db, "cross_dept_notifications"),
+      where("targetDepts", "array-contains", viewerDept)
+    );
+    const unsubCdn = onSnapshot(
+      q,
+      (snap) => {
+        snap.docChanges().forEach((chg) => {
+          if (chg.type !== "added") return;
+          const d = chg.doc.data() as {
+            id?: string;
+            roomNumber?: string;
+            sourceDept?: TriDepartment;
+            targetDepts?: TriDepartment[];
+            title?: string;
+            message?: string;
+            dedupKey?: string;
+            createdAt?: number;
+          };
+          const createdAtMs = Number(d.createdAt || 0);
+          const dedupKey = d.id || `${d.dedupKey || chg.doc.id}_${createdAtMs}`;
+          if (
+            !shouldTriggerCrossDeptSound({
+              viewerDept,
+              targetDepts: Array.isArray(d.targetDepts) ? d.targetDepts : [],
+              createdAtMs,
+              sessionStartedAtMs: sessionStartedAtRef.current,
+              dedupKey,
+              playedKeys: playedCrossKeysRef.current,
+            })
+          ) {
+            return;
+          }
+          playedCrossKeysRef.current.add(dedupKey);
+          pushAlert({
+            id: `cdn-${chg.doc.id}`,
+            dept: d.sourceDept === "TECHNICIAN" ? "TECH" : "HK",
+            eventType: "UPDATED",
+            title: d.title || `Oda ${d.roomNumber || "-"} Güncellendi`,
+            detail: d.message || "Oda statüsü güncellendi.",
+            roomNumber: d.roomNumber || "-",
+            ticketCode: d.sourceDept || "ODA",
+            createdAt: new Date(createdAtMs || Date.now()).toISOString(),
+          });
+        });
+      },
+      (err) => {
+        console.error("cross_dept_notifications dinleyici hatası:", err);
+      }
+    );
+    return () => unsubCdn();
+  }, [currentUserRole]);
 
   useEffect(() => {
     const unsubTech = subscribeToTickets((items: MaintenanceTicket[]) => {

@@ -1,3 +1,4 @@
+import { normalizeDepartment } from "../../utils/departmentRole";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -48,4 +49,40 @@ test("EOD talep devri ve arşivleme: açık talepler CARRY_OVER, çözülenler A
   assert.equal(classifyTicketForEod({ status: "IN_PROGRESS", isArchived: false }), "CARRY_OVER");
   assert.equal(classifyTicketForEod({ status: "RESOLVED", isArchived: false }), "ARCHIVE");
   assert.equal(classifyTicketForEod({ status: "COMPLETED", isArchived: true }), "ALREADY_ARCHIVED");
+});
+
+test("Mobil HK abonesi (SUBSCRIBER_HK) odayı Temiz yaptığında RECEPTION (ADMIN_GM/RECEPTIONIST) ve TECHNICIAN yakalar", () => {
+  assert.equal(normalizeDepartment("ADMIN_GM"), "RECEPTION");
+  assert.equal(normalizeDepartment("RECEPTIONIST"), "RECEPTION");
+  assert.equal(normalizeDepartment("SUBSCRIBER_HK"), "HOUSEKEEPING");
+  assert.equal(normalizeDepartment("SUBSCRIBER_TECH"), "TECHNICIAN");
+
+  const sourceDept = normalizeDepartment("SUBSCRIBER_HK");
+  const targetDepts = getOtherTwoDepartments(sourceDept);
+  assert.deepEqual(targetDepts, ["RECEPTION", "TECHNICIAN"]);
+
+  const playedRec = new Set<string>();
+  const playedTech = new Set<string>();
+  assert.equal(
+    shouldTriggerCrossDeptSound({
+      viewerDept: normalizeDepartment("ADMIN_GM"),
+      targetDepts,
+      createdAtMs: 5000,
+      sessionStartedAtMs: 1000,
+      dedupKey: "cdn_4105_clean",
+      playedKeys: playedRec,
+    }),
+    true
+  );
+  assert.equal(
+    shouldTriggerCrossDeptSound({
+      viewerDept: normalizeDepartment("SUBSCRIBER_TECH"),
+      targetDepts,
+      createdAtMs: 5000,
+      sessionStartedAtMs: 1000,
+      dedupKey: "cdn_4105_clean",
+      playedKeys: playedTech,
+    }),
+    true
+  );
 });
