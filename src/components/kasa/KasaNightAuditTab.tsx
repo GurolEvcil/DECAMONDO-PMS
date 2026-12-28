@@ -7,7 +7,10 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import {
+  KASA_CURRENCIES,
   KASA_ROLE_CAPABILITIES,
+  type CashierShift,
+  type KasaCurrency,
   type KasaBusinessDate,
   type KasaDepartmentCode,
   type KasaFolio,
@@ -18,6 +21,7 @@ import {
 import { computeTrialBalance } from "../../services/kasaMathEngine";
 import {
   ensureFolioWithWindows,
+  recordEodCashCount,
   type KasaActor,
   type NightAuditRoomChargeItem,
 } from "../../services/kasaService";
@@ -51,6 +55,7 @@ interface KasaNightAuditTabProps {
   fxRates: KasaFxRate[];
   deptCodes: KasaDepartmentCode[];
   onNotify: (type: "success" | "error", text: string) => void;
+  shift?: CashierShift | null;
 }
 
 export default function KasaNightAuditTab({
@@ -63,11 +68,47 @@ export default function KasaNightAuditTab({
   fxRates,
   deptCodes,
   onNotify,
+  shift,
 }: KasaNightAuditTabProps) {
   const caps = KASA_ROLE_CAPABILITIES[actor.role];
   const [preChecks, setPreChecks] = useState<UnifiedNightAuditPreconditions | null>(null);
   const [checking, setChecking] = useState(false);
   const [running, setRunning] = useState(false);
+  const [eodCounts, setEodCounts] = useState<Record<string, string>>({});
+  const [eodReason, setEodReason] = useState("");
+  const [eodBusy, setEodBusy] = useState(false);
+  const [eodResult, setEodResult] = useState("");
+
+  const handleEodCount = async () => {
+    if (!shift) return;
+    setEodBusy(true);
+    try {
+      const counted: Partial<Record<KasaCurrency, number>> = {};
+      for (const cur of KASA_CURRENCIES) counted[cur] = Number(eodCounts[cur] || 0);
+      const res = await recordEodCashCount({
+        shiftId: shift.shift_id,
+        countedByCurrency: counted,
+        varianceReason: eodReason,
+        actor,
+      });
+      setEodResult(
+        res.reconciliations
+          .map(
+            (r) =>
+              `${r.currency}: beklenen ${r.expected_amount.toFixed(2)} · sayılan ${r.counted_amount.toFixed(2)} · fark ${r.variance_amount.toFixed(2)} (${r.variance_type})`
+          )
+          .join("\n")
+      );
+      onNotify(
+        res.hasVariance ? "error" : "success",
+        res.hasVariance ? "Kasa farkı kaydedildi (kasa_audit_logs)." : "Kasa sayımı dengede."
+      );
+    } catch (err) {
+      onNotify("error", err instanceof Error ? err.message : "Kasa sayımı kaydedilemedi.");
+    } finally {
+      setEodBusy(false);
+    }
+  };
 
   const inhouseList = useMemo(
     () => reservations.filter((r) => r.lifecycle === "INHOUSE"),
@@ -250,6 +291,49 @@ export default function KasaNightAuditTab({
             {formatTry(liveTrialBalance.diff)} {liveTrialBalance.isBalanced ? "✓" : "✗"}
           </div>
         </div>
+      </div>
+
+      {/* Gün Sonu Kasa Sayımı */}
+      <div className="bg-white border border-slate-300 rounded-xl p-4 space-y-2.5">
+        <div className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
+          Gün Sonu Kasa Sayımı (kör sayım)
+        </div>
+        {!shift ? (
+          <div className="text-[11px] text-slate-500">Açık günlük kasa bulunamadı.</div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {KASA_CURRENCIES.map((cur) => (
+                <label key={cur} className="text-[10px] font-bold uppercase text-slate-500">
+                  Sayılan {cur}
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={eodCounts[cur] ?? ""}
+                    onChange={(e) => setEodCounts((p) => ({ ...p, [cur]: e.target.value }))}
+                    className="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
+                  />
+                </label>
+              ))}
+            </div>
+            <input
+              type="text"
+              placeholder="Fark varsa açıklama (zorunlu)"
+              value={eodReason}
+              onChange={(e) => setEodReason(e.target.value)}
+              className="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-xs"
+            />
+            <button
+              type="button"
+              disabled={eodBusy}
+              onClick={() => void handleEodCount()}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              Sayımı Kaydet
+            </button>
+            {eodResult && <div className="text-[11px] font-mono text-slate-700 whitespace-pre-line">{eodResult}</div>}
+          </>
+        )}
       </div>
 
       {/* Gecelik Post Edilecek Odalar Önizleme */}
