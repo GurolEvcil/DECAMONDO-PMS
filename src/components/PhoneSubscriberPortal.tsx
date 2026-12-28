@@ -172,7 +172,8 @@ export default function PhoneSubscriberPortal({
     );
   }
 
-  if (isMobile) {
+  const forceMobile = typeof window !== "undefined" && ["hk", "tech"].includes(new URLSearchParams(window.location.search).get("mobile")?.toLowerCase() || "");
+  if (isMobile || forceMobile) {
     return (
       <MobileFieldApp
         staffName={subscription.name}

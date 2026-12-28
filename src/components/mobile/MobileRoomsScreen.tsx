@@ -24,14 +24,6 @@ export default function MobileRoomsScreen({
 
   return (
     <div className="space-y-3.5">
-      <input
-        type="search"
-        placeholder="Oda ara (örn. 4105)..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="w-full h-12 px-4 rounded-2xl bg-white border border-slate-300 text-base font-medium shadow-sm"
-      />
-
       <div className="space-y-3.5">
         {filtered.map((room) => {
           const blocked = isRoomBlockedForSale(room.physicalStatus);
