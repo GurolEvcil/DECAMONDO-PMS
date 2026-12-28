@@ -262,7 +262,7 @@ export default function ProfilesModule() {
     t === "GERCEK_KISI" ? "Gerçek Kişi" : t === "ACENTA" ? "Acenta" : "Şirket";
 
   return (
-    <div className="p-4 md:p-6 space-y-5 text-slate-100">
+    <div className="space-y-5 text-slate-100 w-full">
       {/* Ust Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/80 border border-slate-700/80 rounded-xl p-4">
         <div>

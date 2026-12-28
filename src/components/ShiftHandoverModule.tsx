@@ -176,7 +176,7 @@ export default function ShiftHandoverModule({
   };
 
   return (
-    <div className="flex flex-col gap-6 max-w-6xl mx-auto w-full pb-12 font-sans">
+    <div className="flex flex-col gap-6 max-w-[1440px] mx-auto w-full pb-12 font-sans">
       {/* Üst Eylem Çubuğu (Print/PDF) — Yazdırma sırasında gizlenir */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 p-4 shadow-xs no-print">
         <div className="flex items-center gap-3">

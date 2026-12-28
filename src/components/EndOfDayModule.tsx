@@ -392,7 +392,7 @@ export default function EndOfDayModule({
   }, [eodReports]);
 
   return (
-    <div className="max-w-7xl mx-auto w-full flex flex-col gap-4 text-xs">
+    <div className="max-w-[1440px] mx-auto w-full flex flex-col gap-4 text-xs">
       {/* ====================================================================
           0. GERİ AL (ROLLBACK) ONAY MODALI (iFrame uyumlu)
          ==================================================================== */}

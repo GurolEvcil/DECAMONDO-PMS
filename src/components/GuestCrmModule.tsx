@@ -700,7 +700,7 @@ export default function GuestCrmModule({
   };
 
   return (
-    <div className="flex flex-col gap-4 max-w-[1520px] mx-auto w-full">
+    <div className="flex flex-col gap-4 max-w-[1440px] mx-auto w-full">
       {/* Üst Başlık & Modül Sekmeleri */}
       <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">

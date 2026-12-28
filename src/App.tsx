@@ -1308,7 +1308,7 @@ React.useEffect(() => {
       )}
 
       {/* ÜST GEZİNTİ ÇUBUĞU — TEK BİRLEŞİK SÜRÜKLE-BIRAK ÇUBUĞU */}
-      {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={handleModuleChange} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<header className="bg-[var(--pms-header-bg)] text-[var(--pms-header-text)] border-b border-white/10 px-4 lg:px-6 py-3 no-print transition-colors">
+      {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={handleModuleChange} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<header className="pms-header-pattern text-white border-b border-amber-300/25 px-4 lg:px-6 py-3 no-print transition-colors">
       {currentUserRole === 'HOUSEKEEPING' && (
         <style>{`@media (max-width: 767px) { .hkMobileCleanHeader ~ * .overflow-x-auto .hkMobileCleanHeader ~ * .pms-desktop-only, .hkMobileCleanHeader ~ * [data-desktop-only='true'] { display: none !important; } .hkMobileCleanHeader ~ * { max-width: 100vw !important; overflow-x: hidden !important; padding-bottom: 5.25rem !important; } }`}</style>
       )}
@@ -1330,19 +1330,19 @@ React.useEffect(() => {
         <div className="w-full max-w-none mx-auto flex flex-col gap-3">
           {/* Üst Satır: Marka ve Sistem Bilgileri */}
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-[var(--pms-radius)] bg-sky-500/15 border border-sky-400/30 flex items-center justify-center">
-                  <BedDouble className="w-4 h-4 text-sky-400" />
+                <div className="w-8 h-8 rounded-[var(--pms-radius)] bg-slate-950/60 border border-amber-300/40 flex items-center justify-center">
+                  <BedDouble className="w-4 h-4 text-amber-300" />
                 </div>
-                <span className="font-extrabold text-base tracking-tight whitespace-nowrap flex items-center gap-2"><span>DeCamondo Bosphorus Hotel PMS</span><img src="/decamondo-logo.png" alt="DeCamondo Logo" className="h-7 w-auto object-contain bg-white rounded px-1.5 py-0.5 shrink-0" /></span>
+                <span className="font-extrabold text-base tracking-tight whitespace-nowrap flex items-center gap-2 text-white"><span>DeCamondo Bosphorus Hotel PMS</span><img src="/decamondo-logo.png" alt="DeCamondo Logo" className="h-7 w-auto object-contain bg-white rounded px-1.5 py-0.5 shrink-0 shadow-xs" /></span>
               </div>
-              <span className="text-slate-600 hidden sm:inline">|</span>
-              <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-300 font-medium">
-                <Calendar className="w-3.5 h-3.5 text-sky-400" />
+              <span className="text-amber-200/50 hidden sm:inline">|</span>
+              <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-100 font-semibold">
+                <Calendar className="w-3.5 h-3.5 text-amber-300" />
                 <span>{formatTrDate(systemToday)}</span>
-                <span className="text-slate-500">·</span>
-                <span className="font-mono text-slate-400">20 Oda / 4 Kat</span>
+                <span className="text-amber-200/60">·</span>
+                <span className="font-mono text-slate-100">20 Oda / 4 Kat</span>
               </div>
               {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={handleModuleChange} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<><button
                 type="button"
@@ -1607,7 +1607,7 @@ React.useEffect(() => {
         id="pms-main-content"
         tabIndex={-1}
         key={supportsViewTransition ? undefined : activeModule}
-        className={`flex-1 w-full max-w-none mx-auto px-2 sm:px-3 lg:px-4 py-4 flex flex-col gap-3 focus:outline-none ${supportsViewTransition ? "pms-module-stage" : "pms-module-fallback-enter"} ${receiptModalRes ? "no-print" : ""}`}
+        className={`flex-1 w-full ${activeModule === "INHOUSE_RACK" ? "max-w-none" : "max-w-[1440px]"} mx-auto px-2 sm:px-3 lg:px-4 py-4 flex flex-col gap-3 focus:outline-none ${supportsViewTransition ? "pms-module-stage" : "pms-module-fallback-enter"} ${receiptModalRes ? "no-print" : ""}`}
       >
         {!firestoreLoaded && (
           <div className="flex items-center gap-2 px-4 py-2 rounded-md border border-sky-200 bg-sky-50 text-sky-900 text-xs font-semibold no-print">
@@ -2053,8 +2053,8 @@ React.useEffect(() => {
           </div>
         )}
         {activeModule === "GUEST_CRM" && (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 px-4 md:px-6 pt-4">
+          <div className="space-y-3 w-full">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setProfilesSubTab("PRF")}

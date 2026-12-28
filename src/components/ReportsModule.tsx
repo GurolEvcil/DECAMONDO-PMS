@@ -1046,7 +1046,7 @@ export default function ReportsModule({
   };
 
   return (
-    <div className="flex flex-col gap-5 max-w-7xl mx-auto w-full pb-12 font-sans">
+    <div className="flex flex-col gap-5 max-w-[1440px] mx-auto w-full pb-12 font-sans">
       {/* Üst Başlık ve Tarih / Aksiyon Çubuğu */}
       <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div className="flex items-center gap-3">
