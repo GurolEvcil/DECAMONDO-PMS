@@ -102,12 +102,12 @@ export default function MobileFieldApp({
   return (
     <div className="min-h-[100dvh] w-full bg-slate-100 text-slate-900 flex flex-col">
       {/* 60px Sabit Üst Bar */}
-      <header className="sticky top-0 z-30 h-[60px] pt-[env(safe-area-inset-top)] px-4 bg-slate-900 text-white flex items-center justify-between shadow-md">
+      <header className={`sticky top-0 z-30 h-[64px] pt-[env(safe-area-inset-top)] px-4 flex items-center justify-between shadow-md ${isHk ? "bg-[#90B780] text-slate-950" : "bg-slate-900 text-white border-b-2 border-[#B7E6EC]"}`}>
         <div className="min-w-0">
           <div className="text-lg font-extrabold leading-tight truncate">
             {isHk ? "Housekeeping" : "Teknik Servis"}
           </div>
-          <div className="text-sm text-emerald-300 font-semibold truncate">
+          <div className={`text-sm font-bold truncate ${isHk ? "text-slate-900/80" : "text-[#B7E6EC]"}`}>
             ● {staffName} · {staffPhone}
           </div>
         </div>
