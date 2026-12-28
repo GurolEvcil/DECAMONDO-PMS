@@ -1,4 +1,5 @@
 import { fetchTcmbTodayXmlRates } from "../services/tcmbXmlRates";
+import { isCheckedOutOrPast } from "../utils/reservationLifecycle";
 import { flushSync } from "react-dom";
 import {
   useState,
@@ -3115,7 +3116,7 @@ export function useDecamondoPmsController() {
 
     for (const res of resolvedReservations) {
       if (!res.groupId || res.groupId.trim() === "") continue;
-      if (res.lifecycle === "CHECKED_OUT" || res.lifecycle === "PAST") continue;
+      if (isCheckedOutOrPast(res)) continue;
       const gId = res.groupId.trim();
       let group = map.get(gId);
       if (!group) {

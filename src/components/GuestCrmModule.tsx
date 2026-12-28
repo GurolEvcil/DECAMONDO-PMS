@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { isCheckedOutOrPast } from "../utils/reservationLifecycle";
 import {
   UserCheck,
   Crown,
@@ -557,7 +558,7 @@ export default function GuestCrmModule({
     const q = searchQuery.trim().toLocaleLowerCase("tr-TR");
     return unifiedGuests.filter((g) => {
       if (tierFilter !== "ALL" && g.vipTier !== tierFilter) return false;
-      if (archiveFilter === "COMPLETED" && !g.stays.some((s) => s.lifecycle === "PAST" || s.lifecycle === "CHECKED_OUT")) return false;
+      if (archiveFilter === "COMPLETED" && !g.stays.some((s) => isCheckedOutOrPast(s))) return false;
       if (archiveFilter === "CANCELLED" && !g.stays.some((s) => s.lifecycle === "CANCELLED")) return false;
       if (archiveFilter === "NO_SHOW" && !g.stays.some((s) => s.lifecycle === "NO_SHOW")) return false;
       if (!q) return true;
@@ -1405,7 +1406,7 @@ export default function GuestCrmModule({
                       <div className="flex flex-col gap-1.5 max-h-64 overflow-y-auto">
                         {activeGuest.stays
                           .filter((st) => {
-                            if (archiveFilter === "COMPLETED") return st.lifecycle === "PAST" || st.lifecycle === "CHECKED_OUT";
+                            if (archiveFilter === "COMPLETED") return isCheckedOutOrPast(st);
                             if (archiveFilter === "CANCELLED") return st.lifecycle === "CANCELLED";
                             if (archiveFilter === "NO_SHOW") return st.lifecycle === "NO_SHOW";
                             return true;
@@ -1450,7 +1451,7 @@ export default function GuestCrmModule({
                               <span className="font-mono font-bold text-slate-900 tabular-nums mr-1">
                                 {st.totalAmount.toLocaleString("tr-TR")} TL
                               </span>
-                              {(st.lifecycle === "PAST" || st.lifecycle === "CHECKED_OUT") && onOpenPastStayHistory && (
+                              {isCheckedOutOrPast(st) && onOpenPastStayHistory && (
                                 <button
                                   type="button"
                                   onClick={() => onOpenPastStayHistory(st)}

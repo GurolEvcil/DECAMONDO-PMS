@@ -4,6 +4,22 @@ import {
   buildReservationCreatePayload
 } from "../utils/pmsBootstrap";
 import {
+  checkCanRollbackBusinessDate,
+  executeUnifiedNightAudit,
+  validateNightAuditPreconditions,
+} from "../services/unifiedNightAuditService";
+import {
+  bridgeLegacyEntryToKasa,
+  checkGuestFolioCanCheckOut,
+  ensureGuestFolioForReservation,
+  openGuestFolioAndTransferDeposits,
+  syncFolioOnRoomChange,
+  undoCheckInAtomic,
+  undoCheckOutAtomic,
+  type RoomChangePricingMode,
+} from "../services/kasaService";
+import { resolveKasaRole } from "../types/kasa";
+import {
   doc,
   setDoc,
   updateDoc,
@@ -230,14 +246,31 @@ export function usePmsReservationActions(base: any) {
       setEodSyncLog(syncSuccessMsg);
       setEodSyncError(syncErrMsg);
 
-      const batch = writeBatch(db);
-      batch.set(doc(db, "end_of_day_logs", reportId), {
-        ...snapshot,
-        ownerId: currentUser.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      const kasaActor = {
+        uid: currentUser.uid,
+        email: currentUser.email || "",
+        name: currentUser.displayName || closedByLabel,
+        role: resolveKasaRole(currentUserRole),
+      };
 
+      const pre = await validateNightAuditPreconditions({
+        businessDate: closingDate,
+        reservations,
+      });
+      if (!pre.canRun) {
+        const failedDetails = pre.checks
+          .filter((c) => !c.passed)
+          .map((c) => `${c.label}: ${c.detail}`);
+        setErrorPopup({
+          title: "UNIFIED NIGHT AUDIT ÖN KONTROLÜ BAŞARISIZ",
+          message: "Gün sonu işlemi başlatılmadan önce açık finansal/operasyonel maddeler kapatılmalıdır.",
+          details: failedDetails,
+        });
+        setIsClosingDay(false);
+        return;
+      }
+
+      const batch = writeBatch(db);
       const nextSettingsRatesFields = {
         exchangeRates: nextDayRates,
         activeRateType,
@@ -247,20 +280,6 @@ export function usePmsReservationActions(base: any) {
         ratesSource: nextDaySource,
         ratesUpdatedAt: ratesUpdatedAtLabel,
       };
-
-      batch.set(
-        doc(db, "pms_settings", settingsDocId),
-        {
-          id: settingsDocId,
-          activeBusinessDate: nextDay,
-          lastClosedDate: closingDate,
-          rollback20261113Done: true,
-          resetTo20261115Done: true,
-          ownerId: currentUser.uid,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
 
       const exchangeRatesRef = doc(db, "pms_settings", "exchange_rates");
       batch.set(
@@ -276,25 +295,6 @@ export function usePmsReservationActions(base: any) {
         },
         { merge: true }
       );
-
-      for (const r of reservations) {
-        if (r.lifecycle === "CHECKED_OUT") {
-          batch.update(doc(db, "reservations", r.id), {
-            lifecycle: "PAST",
-            updatedAt: serverTimestamp(),
-          });
-        }
-        if (r.lifecycle === "INHOUSE" && closingDate >= r.checkIn) {
-          const existingPosted = Array.isArray(r.postedNights) ? r.postedNights : [];
-          if (!existingPosted.includes(closingDate)) {
-            const nextPosted = Array.from(new Set([...existingPosted, closingDate])).sort();
-            batch.update(doc(db, "reservations", r.id), {
-              postedNights: nextPosted,
-              updatedAt: serverTimestamp(),
-            });
-          }
-        }
-      }
 
       for (const sn of (shiftNotesList || []) as ShiftNoteItem[]) {
         if (sn.completed && !sn.archivedAtDate) {
@@ -330,6 +330,21 @@ export function usePmsReservationActions(base: any) {
           });
         }
       }
+
+      // Tek atomik saat ilerletme: business_dates + pms_settings + end_of_day_logs + kasa_audit_logs
+      await executeUnifiedNightAudit({
+        businessDate: closingDate,
+        actor: kasaActor,
+        reservations,
+        settingsDocId,
+        eodReportId: reportId,
+        eodSnapshot: snapshot as unknown as Record<string, unknown>,
+        extraSettingsPatch: {
+          rollback20261113Done: true,
+          resetTo20261115Done: true,
+          ownerId: currentUser.uid,
+        },
+      });
 
       await batch.commit();
 
@@ -396,6 +411,20 @@ export function usePmsReservationActions(base: any) {
 
     const targetRollbackDate = latestReport.businessDate;
     const currentBusinessDate = systemToday;
+
+    const rollbackCheck = await checkCanRollbackBusinessDate(
+      targetRollbackDate,
+      currentBusinessDate
+    );
+    if (!rollbackCheck.allowed) {
+      setErrorPopup({
+        title: "GERİ ALMA ENGELLENDİ — FİNANSAL İŞ GÜNÜ KİLİTLİ",
+        message:
+          rollbackCheck.reason ||
+          "Finansal iş günü kapandıktan sonra geri alma yapılamaz; düzeltmeleri Kasa Allowance/Correction ile yapın.",
+      });
+      return;
+    }
 
     setIsRollingBackEod(true);
     try {
@@ -1104,6 +1133,30 @@ export function usePmsReservationActions(base: any) {
         checkInRates: lockedRates,
         updatedAt: serverTimestamp(),
       });
+      // KASA atomik kancası: GUEST folyosu + windows/1..4 + DEPOSIT devri + DAY_USE anlık ücret
+      try {
+        await openGuestFolioAndTransferDeposits({
+          businessDate: systemToday,
+          reservationId: res.id,
+          resCode: res.resCode,
+          roomNumber: res.roomNumber,
+          guestName: `${res.firstName} ${res.lastName}`.trim(),
+          accommodationType: res.accommodationType,
+          channelName: res.channelName,
+          dayUseAmount:
+            isDayUseAccommodation(res.accommodationType)
+              ? Number(res.dailyRatesEUR?.[systemToday] || 0)
+              : undefined,
+          actor: {
+            uid: currentUser?.uid || "",
+            email: currentUser?.email || "",
+            name: currentUser?.displayName || USER_ROLES[currentUserRole].shortLabel,
+            role: resolveKasaRole(currentUserRole),
+          },
+        });
+      } catch (kasaErr) {
+        console.warn("KASA Check-In hook warning:", kasaErr);
+      }
       await recordAuditLog({
         action: "CHECK_IN",
         module: "ARRIVALS",
@@ -1140,6 +1193,17 @@ export function usePmsReservationActions(base: any) {
     }
     const resPath = `reservations/${res.id}`;
     try {
+      await undoCheckInAtomic({
+        businessDate: systemToday,
+        checkedInBusinessDate: res.checkedInBusinessDate || res.checkIn,
+        reservationId: res.id,
+        actor: {
+          uid: currentUser?.uid || "",
+          email: currentUser?.email || "",
+          name: currentUser?.displayName || USER_ROLES[currentUserRole].shortLabel,
+          role: resolveKasaRole(currentUserRole),
+        },
+      });
       await updateDoc(doc(db, "reservations", res.id), {
         lifecycle: "CONFIRMED",
         checkedInAt: deleteField(),
@@ -1199,24 +1263,61 @@ export function usePmsReservationActions(base: any) {
       });
     }
 
+    const blockedByKasa: Array<{ res: Reservation; reason: string }> = [];
+    const verifiedTargets: typeof targetRows = [];
+    const pendingInvoiceMap = new Map<string, boolean>();
+    for (const r of targetRows) {
+      const fId = `FOL_RES_${r.id}`;
+      const fSnap = await getDoc(doc(db, "folios", fId));
+      if (fSnap.exists()) {
+        const gate = await checkGuestFolioCanCheckOut(fId);
+        if (!gate.canCheckOut) {
+          blockedByKasa.push({ res: r, reason: gate.blockReason || "Açık folyo bakiyesi" });
+          continue;
+        }
+        pendingInvoiceMap.set(r.id, gate.hasUninvoicedCharges);
+      }
+      verifiedTargets.push(r);
+    }
+
+    if (blockedByKasa.length > 0) {
+      setErrorPopup({
+        title: "BAZI ODALAR KASA BAKİYESİ NEDENİYLE BLOKE EDİLDİ",
+        message: "4 folyo penceresinin her biri ayrı ayrı 0,00 TL olmadan Check-Out yapılamaz.",
+        details: blockedByKasa.map(
+          (b) => `Oda ${b.res.roomNumber || "—"} · ${b.res.firstName} ${b.res.lastName}: ${b.reason}`
+        ),
+      });
+      if (verifiedTargets.length === 0) return;
+    }
+
     const nowTime = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
     setIsSubmittingBulkCheckOut(true);
 
     try {
       const batch = writeBatch(db);
-      for (const res of targetRows) {
+      for (const res of verifiedTargets) {
+        const needsInvoice = pendingInvoiceMap.get(res.id) || false;
         batch.update(doc(db, "reservations", res.id), {
           paymentStatus: "ODENDI",
           lifecycle: "CHECKED_OUT",
           checkedOutAt: nowTime,
           checkedOutBusinessDate: systemToday,
+          ...(needsInvoice ? { pendingInvoice: true } : {}),
           updatedAt: serverTimestamp(),
         });
+        if (pendingInvoiceMap.has(res.id)) {
+          batch.update(doc(db, "folios", `FOL_RES_${res.id}`), {
+            status: "SETTLED",
+            pendingInvoice: needsInvoice,
+            updated_at: new Date().toISOString(),
+          });
+        }
         if (res.roomNumber) {
           batch.update(doc(db, "rooms", res.roomNumber), {
             isDirty: true,
             hkInspected: false,
-            checkoutAlertPending: false,
+            checkoutAlertPending: true,
             lastCheckedOutAt: nowTime,
             lastCheckedOutGuest: `${res.firstName} ${res.lastName}`.trim().slice(0, 120),
             updatedAt: serverTimestamp(),
@@ -1227,19 +1328,17 @@ export function usePmsReservationActions(base: any) {
 
       await batch.commit();
 
-      for (const res of targetRows) {
+      for (const res of verifiedTargets) {
         const snap = await getDoc(doc(db, "reservations", res.id));
         if (!snap.exists() || snap.data().lifecycle !== "CHECKED_OUT") {
           throw new Error(`Lifecycle transition for ${res.resCode} could not be verified.`);
-        }
-        if (res.roomNumber) {
         }
       }
 
       setSelectedDueOutIds(new Set());
       setDueOutPaymentInputs((prev) => {
         const copy = { ...prev };
-        for (const r of targetRows) {
+        for (const r of verifiedTargets) {
           delete copy[r.id];
         }
         return copy;
@@ -1248,7 +1347,9 @@ export function usePmsReservationActions(base: any) {
       setActiveModule("DUE_OUTS");
       setBannerMsg({
         type: "info",
-        text: `${targetRows.length} oda için Toplu Check-Out başarıyla tamamlandı (${nowTime}). Odalar kirli olarak işaretlendi ve DUE OUTS modülüne yansıtıldı.`,
+        text: `${verifiedTargets.length} oda için Toplu Check-Out başarıyla tamamlandı (${nowTime}).${
+          blockedByKasa.length > 0 ? ` ${blockedByKasa.length} oda bakiye nedeniyle atlandı.` : ""
+        }`,
       });
     } catch (err) {
       setBannerMsg({
@@ -1287,6 +1388,33 @@ export function usePmsReservationActions(base: any) {
       return;
     }
 
+    const folioId = `FOL_RES_${res.id}`;
+    let hasKasaFolio = false;
+    let pendingInvoice = false;
+    try {
+      const fSnap = await getDoc(doc(db, "folios", folioId));
+      if (fSnap.exists()) {
+        hasKasaFolio = true;
+        const gate = await checkGuestFolioCanCheckOut(folioId);
+        if (!gate.canCheckOut) {
+          setErrorPopup({
+            title: "CHECK-OUT ENGELLENDİ — KASA FOLYO BAKİYESİ AÇIK",
+            message: gate.blockReason || "Tüm folyo pencereleri 0,00 TL olmalıdır.",
+            details: [
+              `P1: ${gate.byWindow[1].toFixed(2)} TL`,
+              `P2: ${gate.byWindow[2].toFixed(2)} TL`,
+              `P3: ${gate.byWindow[3].toFixed(2)} TL`,
+              `P4: ${gate.byWindow[4].toFixed(2)} TL`,
+            ],
+          });
+          return;
+        }
+        pendingInvoice = gate.hasUninvoicedCharges;
+      }
+    } catch (gateErr) {
+      console.warn("KASA Check-Out gate check skipped:", gateErr);
+    }
+
     const nowTime = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
     const resPath = `reservations/${res.id}`;
     const targetRoom = res.roomNumber
@@ -1301,14 +1429,22 @@ export function usePmsReservationActions(base: any) {
         lifecycle: "CHECKED_OUT",
         checkedOutAt: nowTime,
         checkedOutBusinessDate: systemToday,
+        ...(pendingInvoice ? { pendingInvoice: true } : {}),
         updatedAt: serverTimestamp(),
       });
+      if (hasKasaFolio) {
+        batch.update(doc(db, "folios", folioId), {
+          status: "SETTLED",
+          pendingInvoice,
+          updated_at: new Date().toISOString(),
+        });
+      }
 
       if (res.roomNumber && targetRoom) {
         batch.update(doc(db, "rooms", res.roomNumber), {
           isDirty: true,
           hkInspected: false,
-          checkoutAlertPending: false,
+          checkoutAlertPending: true,
           lastCheckedOutAt: nowTime,
           lastCheckedOutGuest: `${res.firstName} ${res.lastName}`.trim().slice(0, 120),
           updatedAt: serverTimestamp(),
@@ -1551,6 +1687,33 @@ export function usePmsReservationActions(base: any) {
       return;
     }
 
+    const folioId = `FOL_RES_${res.id}`;
+    let hasKasaFolio = false;
+    let pendingInvoice = false;
+    try {
+      const fSnap = await getDoc(doc(db, "folios", folioId));
+      if (fSnap.exists()) {
+        hasKasaFolio = true;
+        const gate = await checkGuestFolioCanCheckOut(folioId);
+        if (!gate.canCheckOut) {
+          setErrorPopup({
+            title: "ERKEN CHECK-OUT ENGELLENDİ — KASA FOLYO BAKİYESİ AÇIK",
+            message: gate.blockReason || "Tüm folyo pencereleri 0,00 TL olmalıdır.",
+            details: [
+              `P1: ${gate.byWindow[1].toFixed(2)} TL`,
+              `P2: ${gate.byWindow[2].toFixed(2)} TL`,
+              `P3: ${gate.byWindow[3].toFixed(2)} TL`,
+              `P4: ${gate.byWindow[4].toFixed(2)} TL`,
+            ],
+          });
+          return;
+        }
+        pendingInvoice = gate.hasUninvoicedCharges;
+      }
+    } catch (gateErr) {
+      console.warn("KASA Early Check-Out gate check skipped:", gateErr);
+    }
+
     const nowTime = new Date().toLocaleTimeString("tr-TR", {
       hour: "2-digit",
       minute: "2-digit",
@@ -1572,6 +1735,7 @@ export function usePmsReservationActions(base: any) {
         lifecycle: "CHECKED_OUT",
         checkedOutAt: nowTime,
         checkedOutBusinessDate: systemToday,
+        ...(pendingInvoice ? { pendingInvoice: true } : {}),
         updatedAt: serverTimestamp(),
       };
       if (extraCollected > 0) {
@@ -1579,12 +1743,19 @@ export function usePmsReservationActions(base: any) {
       }
 
       batch.update(doc(db, "reservations", res.id), updatePayload);
+      if (hasKasaFolio) {
+        batch.update(doc(db, "folios", folioId), {
+          status: "SETTLED",
+          pendingInvoice,
+          updated_at: new Date().toISOString(),
+        });
+      }
 
       if (res.roomNumber && targetRoom) {
         batch.update(doc(db, "rooms", res.roomNumber), {
           isDirty: true,
           hkInspected: false,
-          checkoutAlertPending: false,
+          checkoutAlertPending: true,
           lastCheckedOutAt: nowTime,
           lastCheckedOutGuest: `${res.firstName} ${res.lastName}`.trim().slice(0, 120),
           updatedAt: serverTimestamp(),
@@ -1653,13 +1824,15 @@ export function usePmsReservationActions(base: any) {
       });
       return;
     }
+    const occupiedByOther = res.roomNumber
+      ? reservations.find(
+          (other) =>
+            other.id !== res.id &&
+            other.lifecycle === "INHOUSE" &&
+            other.roomNumber === res.roomNumber
+        )
+      : undefined;
     if (res.roomNumber) {
-      const occupiedByOther = reservations.find(
-        (other) =>
-          other.id !== res.id &&
-          other.lifecycle === "INHOUSE" &&
-          other.roomNumber === res.roomNumber
-      );
       if (occupiedByOther) {
         setErrorPopup({
           title: "REINSTATE ENGELLENDİ — ODA DOLU",
@@ -1678,28 +1851,65 @@ export function usePmsReservationActions(base: any) {
     }
 
     const resPath = `reservations/${res.id}`;
+    const folioId = `FOL_RES_${res.id}`;
     try {
-      const batch = writeBatch(db);
-      batch.update(doc(db, "reservations", res.id), {
-        lifecycle: "INHOUSE",
-        checkedOutAt: deleteField(),
-        checkedOutBusinessDate: deleteField(),
-        updatedAt: serverTimestamp(),
-      });
-      if (res.roomNumber && rooms.some((rm) => rm.roomNumber === res.roomNumber)) {
-        batch.update(doc(db, "rooms", res.roomNumber), {
-          checkoutAlertPending: false,
+      const fSnap = await getDoc(doc(db, "folios", folioId));
+      if (fSnap.exists()) {
+        await undoCheckOutAtomic({
+          businessDate: systemToday,
+          checkedOutBusinessDate: res.checkedOutBusinessDate || res.checkOut,
+          reservationId: res.id,
+          roomOccupiedByOther: Boolean(occupiedByOther),
+          actor: {
+            uid: currentUser?.uid || "system",
+            email: currentUser?.email || "",
+            name: currentUser?.displayName || USER_ROLES[currentUserRole].shortLabel,
+            role: resolveKasaRole(currentUserRole),
+          },
+        });
+        const postBatch = writeBatch(db);
+        postBatch.update(doc(db, "reservations", res.id), {
+          checkedOutAt: deleteField(),
+          checkedOutBusinessDate: deleteField(),
           updatedAt: serverTimestamp(),
         });
+        if (res.roomNumber && rooms.some((rm) => rm.roomNumber === res.roomNumber)) {
+          postBatch.update(doc(db, "rooms", res.roomNumber), {
+            checkoutAlertPending: false,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await postBatch.commit();
+      } else {
+        const batch = writeBatch(db);
+        batch.update(doc(db, "reservations", res.id), {
+          lifecycle: "INHOUSE",
+          checkedOutAt: deleteField(),
+          checkedOutBusinessDate: deleteField(),
+          updatedAt: serverTimestamp(),
+        });
+        if (res.roomNumber && rooms.some((rm) => rm.roomNumber === res.roomNumber)) {
+          batch.update(doc(db, "rooms", res.roomNumber), {
+            checkoutAlertPending: false,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
       }
-      await batch.commit();
       setBannerMsg({
         type: "info",
         text: `${res.resCode} (${res.firstName} ${res.lastName}) Check-Out geri alındı (REINSTATE) ve INHOUSE durumuna döndürüldü.`,
       });
     } catch (err) {
-      setBannerMsg({ type: "error", text: "Check-Out geri alma işlemi Firestore'a yazılamadı." });
-      handleFirestoreError(err, OperationType.UPDATE, resPath);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Check-Out geri alma işlemi tamamlanamadı.";
+      setErrorPopup({
+        title: "REINSTATE ENGELLENDİ",
+        message: msg,
+      });
+      setBannerMsg({ type: "error", text: msg });
     }
   };
 
@@ -2224,7 +2434,17 @@ export function usePmsReservationActions(base: any) {
     resId: string,
     targetRoomId: string | null,
     nextCheckIn: string,
-    nextCheckOut: string
+    nextCheckOut: string,
+    meta?: {
+      roomTypeChanged?: boolean;
+      targetRoomType?: string;
+      pricingMode?: RoomChangePricingMode;
+      effectiveFrom?: "TODAY" | "TOMORROW";
+      newCategoryRateEur?: number;
+      customDiffEur?: number;
+      reasonCode?: string;
+      oldRoomUnused?: boolean;
+    }
   ): Promise<boolean> => {
     const targetRes = getResolvedReservations().find((r) => r.id === resId);
     const isDayUseTarget = isDayUseAccommodation(targetRes?.accommodationType);
@@ -2295,7 +2515,32 @@ export function usePmsReservationActions(base: any) {
 
       await batch.commit();
 
-      if (rcResult.markedDirty && targetRes.roomNumber) {
+      if (targetRes.roomNumber && targetRoomId && targetRes.roomNumber !== targetRoomId) {
+        try {
+          await syncFolioOnRoomChange({
+            businessDate: systemToday,
+            reservationId: resId,
+            oldRoomNumber: targetRes.roomNumber,
+            newRoomNumber: targetRoomId,
+            oldRoomUnused: Boolean(meta?.oldRoomUnused),
+            pricingMode: meta?.pricingMode,
+            effectiveFrom: meta?.effectiveFrom,
+            newCategoryRateEur: meta?.newCategoryRateEur,
+            customDiffEur: meta?.customDiffEur,
+            reasonCode: meta?.reasonCode || "Tape Chart Oda Değişikliği",
+            actor: {
+              uid: currentUser.uid,
+              email: currentUser.email || "",
+              name: currentUser.displayName || USER_ROLES[currentUserRole].shortLabel,
+              role: resolveKasaRole(currentUserRole),
+            },
+          });
+        } catch (kasaRcErr) {
+          console.warn("KASA syncFolioOnRoomChange skipped:", kasaRcErr);
+        }
+      }
+
+      if (rcResult.markedDirty && targetRes.roomNumber && !meta?.oldRoomUnused) {
         appendRoomChangeDirtyStatusLog(
           targetRes.roomNumber,
           targetRoomId,
@@ -2307,7 +2552,7 @@ export function usePmsReservationActions(base: any) {
       setBannerMsg({
         type: "info",
         text:
-          rcResult.markedDirty && targetRes.roomNumber
+          rcResult.markedDirty && targetRes.roomNumber && !meta?.oldRoomUnused
             ? `${targetRes.resCode} → Oda ${targetRoomId || "Havuz"} (${formatTrDate(nextCheckIn)} – ${formatTrDate(nextCheckOut)}) taşındı. Boşaltılan Oda ${targetRes.roomNumber} KİRLİ işaretlendi.`
             : `${targetRes.resCode} → Oda ${targetRoomId || "Havuz"} (${formatTrDate(nextCheckIn)} – ${formatTrDate(nextCheckOut)}) güncellendi.`,
       });
@@ -2321,7 +2566,17 @@ export function usePmsReservationActions(base: any) {
   // ODA & TAKVİM (TAPE CHART) -> SADECE ODA DEĞİŞTİRME / HAVUZA ALMA (ATOMİK BATCH)
   const handleMoveReservationRoomOnly = async (
     resId: string,
-    targetRoomId: string | null
+    targetRoomId: string | null,
+    meta?: {
+      roomTypeChanged?: boolean;
+      targetRoomType?: string;
+      pricingMode?: RoomChangePricingMode;
+      effectiveFrom?: "TODAY" | "TOMORROW";
+      newCategoryRateEur?: number;
+      customDiffEur?: number;
+      reasonCode?: string;
+      oldRoomUnused?: boolean;
+    }
   ): Promise<boolean> => {
     const targetRes = getResolvedReservations().find((r) => r.id === resId);
     if (!targetRes || !currentUser) return false;
@@ -2388,7 +2643,32 @@ export function usePmsReservationActions(base: any) {
 
       await batch.commit();
 
-      if (rcResult.markedDirty && targetRes.roomNumber) {
+      if (targetRes.roomNumber && targetRoomId && targetRes.roomNumber !== targetRoomId) {
+        try {
+          await syncFolioOnRoomChange({
+            businessDate: systemToday,
+            reservationId: resId,
+            oldRoomNumber: targetRes.roomNumber,
+            newRoomNumber: targetRoomId,
+            oldRoomUnused: Boolean(meta?.oldRoomUnused),
+            pricingMode: meta?.pricingMode,
+            effectiveFrom: meta?.effectiveFrom,
+            newCategoryRateEur: meta?.newCategoryRateEur,
+            customDiffEur: meta?.customDiffEur,
+            reasonCode: meta?.reasonCode || "Oda & Takvim Oda Değişikliği",
+            actor: {
+              uid: currentUser.uid,
+              email: currentUser.email || "",
+              name: currentUser.displayName || USER_ROLES[currentUserRole].shortLabel,
+              role: resolveKasaRole(currentUserRole),
+            },
+          });
+        } catch (kasaRcErr) {
+          console.warn("KASA syncFolioOnRoomChange skipped:", kasaRcErr);
+        }
+      }
+
+      if (rcResult.markedDirty && targetRes.roomNumber && !meta?.oldRoomUnused) {
         appendRoomChangeDirtyStatusLog(
           targetRes.roomNumber,
           targetRoomId,
@@ -2400,10 +2680,10 @@ export function usePmsReservationActions(base: any) {
       setBannerMsg({
         type: "info",
         text: targetRoomId
-          ? rcResult.markedDirty && targetRes.roomNumber
+          ? rcResult.markedDirty && targetRes.roomNumber && !meta?.oldRoomUnused
             ? `Oda Değişikliği: ${targetRes.resCode} (${targetRes.firstName} ${targetRes.lastName}) Oda ${targetRoomId} (${getCategoryName(nextCatId)}) konumuna taşındı. Boşaltılan Oda ${targetRes.roomNumber} KİRLİ işaretlendi.`
             : `Rezervasyon ${targetRes.resCode} (${targetRes.firstName} ${targetRes.lastName}) Oda ${targetRoomId} (${getCategoryName(nextCatId)}) olarak güncellendi.`
-          : rcResult.markedDirty && targetRes.roomNumber
+          : rcResult.markedDirty && targetRes.roomNumber && !meta?.oldRoomUnused
             ? `Rezervasyon ${targetRes.resCode} havuza alındı. Boşaltılan Oda ${targetRes.roomNumber} KİRLİ işaretlendi.`
             : `Rezervasyon ${targetRes.resCode} (${targetRes.firstName} ${targetRes.lastName}) havuza alındı.`,
       });
@@ -2669,19 +2949,43 @@ export function usePmsReservationActions(base: any) {
       });
       await batch.commit();
 
-      items.forEach(({ catalogItem, qty }) => {
+      for (let idx = 0; idx < items.length; idx += 1) {
+        const { catalogItem, qty } = items[idx];
+        const entry = newEntries[idx];
         const catLower = catalogItem.category.toLocaleLowerCase("tr-TR");
-        const nameLower = catalogItem.name.toLocaleLowerCase("tr-TR");
-        const itemEur = getCatalogItemEurPrice(catalogItem);
-        const itemTotal = Math.round(itemEur * eurRate * qty);
-        const textDesc = `${catalogItem.category}: ${catalogItem.name} x${qty} (${itemEur.toFixed(2)} € / ${itemTotal.toLocaleString("tr-TR")} TL)`;
-        const isLaundry = /(?:laundry|çamaşır|yıkama|ütü|kuru temizleme)/i.test(`${catLower} ${nameLower}`);
-        const isFbOrMinibar = catLower === "minibar" || catLower === "f&b" || /(?:minibar|yemek|içecek|kahvaltı|restaurant|bar|su|kola|kahve|çay|f&b|oda servisi)/i.test(`${catLower} ${nameLower}`);
-
-        if (isLaundry) {
-        } else if (isFbOrMinibar) {
+        const kasaCode =
+          catLower === "minibar" || catLower === "mi̇ni̇bar"
+            ? "MINIBAR"
+            : catLower === "f&b"
+              ? "FB_FOOD"
+              : catLower.includes("transfer")
+                ? "TRANSFER"
+                : catLower.includes("spa")
+                  ? "SPA_WELLNESS"
+                  : "MINIBAR";
+        try {
+          await bridgeLegacyEntryToKasa({
+            businessDate: systemToday,
+            reservationId: reservation.id,
+            idempotencyKey: `pos_${entry.id}`,
+            entryType: "CHARGE",
+            code: kasaCode,
+            windowNo: folioBucket === "COMPANY" ? 3 : 2,
+            amount: entry.eurAmount ?? Number((getCatalogItemEurPrice(catalogItem) * qty).toFixed(2)),
+            currency: "EUR",
+            description: `${catalogItem.category}: ${catalogItem.name} x${qty}`,
+            fallbackFxRates: { EUR: eurRate },
+            actor: {
+              uid: currentUser.uid,
+              email: currentUser.email || "",
+              name: currentUser.displayName || roleCfg.shortLabel,
+              role: resolveKasaRole(currentUserRole),
+            },
+          });
+        } catch (kasaPosErr) {
+          console.warn("KASA Minibar/POS bridge skipped:", kasaPosErr);
         }
-      });
+      }
 
       await recordAuditLog({
         action: "POS_BULK_POST",

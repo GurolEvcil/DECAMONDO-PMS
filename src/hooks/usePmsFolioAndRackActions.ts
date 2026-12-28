@@ -34,6 +34,12 @@ import {
   isDayUseAccommodation,
   type RoomGuestProfile
 } from "../types/pms";
+import {
+  bridgeLegacyEntryToKasa,
+  bridgeLegacyVoidToKasa,
+  ensureGuestFolioForReservation,
+} from "../services/kasaService";
+import { resolveKasaRole, type KasaCurrency } from "../types/kasa";
 
 
 // ============================================================================
@@ -188,6 +194,19 @@ export function usePmsFolioAndRackActions(base: any) {
     setDragOverFolioTarget(null);
     setRackCloseConfirm({ open: false });
     setRackModalRoomNumber(room.roomNumber);
+
+    if (liveGuest && currentUser) {
+      void ensureGuestFolioForReservation({
+        reservationId: liveGuest.id,
+        resCode: liveGuest.resCode,
+        roomNumber: liveGuest.roomNumber || room.roomNumber,
+        guestName: `${liveGuest.firstName} ${liveGuest.lastName}`.trim(),
+        accommodationType: liveGuest.accommodationType,
+        channelName: liveGuest.channelName,
+      }).catch((err) => {
+        console.warn("Silent ensureGuestFolioForReservation skipped:", err);
+      });
+    }
   };
 
   // CHECKED OUT Modülü — Salt Okunur Operasyon Kartı & REINSTATE Açma
@@ -1178,6 +1197,41 @@ export function usePmsFolioAndRackActions(base: any) {
         updatedAt: serverTimestamp(),
       });
 
+      if (currentUser) {
+        const noteLowerBridge = trimmedNote.toLocaleLowerCase("tr-TR");
+        const kasaCode = noteLowerBridge.includes("minibar")
+          ? "MINIBAR"
+          : /(?:yemek|içecek|kahvaltı|restaurant|bar|f&b|oda servisi)/i.test(noteLowerBridge)
+            ? "FB_FOOD"
+            : noteLowerBridge.includes("spa")
+              ? "SPA_WELLNESS"
+              : noteLowerBridge.includes("transfer")
+                ? "TRANSFER"
+                : "MINIBAR";
+        try {
+          await bridgeLegacyEntryToKasa({
+            businessDate: systemToday,
+            reservationId: reservation.id,
+            idempotencyKey: `rack_chg_${newEntry.id}`,
+            entryType: "CHARGE",
+            code: kasaCode,
+            windowNo: bucket === "COMPANY" ? 3 : 2,
+            amount: eurAmount,
+            currency: "EUR",
+            description: newEntry.serviceNote,
+            fallbackFxRates: { EUR: latestEodEurRate },
+            actor: {
+              uid: currentUser.uid,
+              email: currentUser.email || "",
+              name: currentUser.displayName || roleCfg.shortLabel,
+              role: resolveKasaRole(currentUserRole),
+            },
+          });
+        } catch (kasaErr) {
+          console.warn("KASA Rack charge bridge skipped:", kasaErr);
+        }
+      }
+
       if (splitOwnerOverride === "MAIN") {
         setPostServiceNote("");
         setPostAmount("");
@@ -1308,6 +1362,32 @@ export function usePmsFolioAndRackActions(base: any) {
         updatedAt: serverTimestamp(),
       });
 
+      let kasaShiftWarning = "";
+      try {
+        const resBridge = await bridgeLegacyEntryToKasa({
+          businessDate: systemToday,
+          reservationId: reservation.id,
+          idempotencyKey: `rack_ci_pay_${reservation.id}_${lockedRates.lockedDate}_${currency}_${Math.round(numericAmount * 100)}`,
+          entryType: "PAYMENT",
+          code: "CASH_IN",
+          windowNo: 1,
+          amount: numericAmount,
+          currency: currency as KasaCurrency,
+          paymentChannel: "CASH",
+          description: `Check-In Tahsilatı (${reservation.resCode})`,
+          fallbackFxRates: { EUR: lockedRates.EUR, USD: lockedRates.USD, GBP: lockedRates.GBP },
+          actor: {
+            uid: currentUser.uid,
+            email: currentUser.email || "",
+            name: currentUser.displayName || roleCfg.shortLabel,
+            role: resolveKasaRole(currentUserRole),
+          },
+        });
+        if (resBridge.shiftWarning) kasaShiftWarning = ` (${resBridge.shiftWarning})`;
+      } catch (kasaErr) {
+        console.warn("KASA Check-In payment bridge skipped:", kasaErr);
+      }
+
       setRackPaymentDrafts((prev) => ({
         ...prev,
         [reservation.id]: {
@@ -1317,14 +1397,14 @@ export function usePmsFolioAndRackActions(base: any) {
       }));
 
       setBannerMsg({
-        type: "info",
+        type: kasaShiftWarning ? "error" : "info",
         text: `Oda ${reservation.roomNumber} (${reservation.firstName} ${reservation.lastName}) Check-In ödemesi kaydedildi: ${formatForeignCurrencyValue(
           numericAmount,
           currency
         )} = ${tlAmount.toLocaleString("tr-TR", {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
-        })} TL (${formatTrDate(lockedRates.lockedDate)} kuru ${lockedRate.toFixed(4)} TL ile kilitlendi).`,
+        })} TL (${formatTrDate(lockedRates.lockedDate)} kuru ${lockedRate.toFixed(4)} TL ile kilitlendi).${kasaShiftWarning}`,
       });
     } catch (err) {
       setBannerMsg({ type: "error", text: "Check-In ödemesi Firestore'a kaydedilemedi." });
@@ -1421,6 +1501,32 @@ export function usePmsFolioAndRackActions(base: any) {
         updatedAt: serverTimestamp(),
       });
 
+      let kasaShiftWarning = "";
+      try {
+        const resBridge = await bridgeLegacyEntryToKasa({
+          businessDate: systemToday,
+          reservationId: reservation.id,
+          idempotencyKey: `rack_ext_pay_${paymentEntry.id}`,
+          entryType: "PAYMENT",
+          code: "CASH_IN",
+          windowNo: 2,
+          amount: numericAmount,
+          currency: currency as KasaCurrency,
+          paymentChannel: "CASH",
+          description: paymentEntry.serviceNote,
+          fallbackFxRates: { EUR: lockedRates.EUR, USD: lockedRates.USD, GBP: lockedRates.GBP },
+          actor: {
+            uid: currentUser.uid,
+            email: currentUser.email || "",
+            name: currentUser.displayName || roleCfg.shortLabel,
+            role: resolveKasaRole(currentUserRole),
+          },
+        });
+        if (resBridge.shiftWarning) kasaShiftWarning = ` (${resBridge.shiftWarning})`;
+      } catch (kasaErr) {
+        console.warn("KASA Extra payment bridge skipped:", kasaErr);
+      }
+
       setRackExtraPaymentDrafts((prev) => ({
         ...prev,
         [draftKey]: {
@@ -1431,14 +1537,14 @@ export function usePmsFolioAndRackActions(base: any) {
       }));
 
       setBannerMsg({
-        type: "info",
+        type: kasaShiftWarning ? "error" : "info",
         text: `Oda ${reservation.roomNumber} (${reservation.firstName} ${reservation.lastName}) için ek ödeme alındı: -${numericAmount.toLocaleString(
           "tr-TR",
           { minimumFractionDigits: 2 }
         )} ${currencySymbol} = -${tlAmount.toLocaleString("tr-TR", {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
-        })} TL.`,
+        })} TL.${kasaShiftWarning}`,
       });
     } catch (err) {
       setBannerMsg({ type: "error", text: "Ek ödeme Firestore'a kaydedilemedi." });
@@ -1766,17 +1872,43 @@ export function usePmsFolioAndRackActions(base: any) {
         updatedAt: serverTimestamp(),
       });
 
+      let kasaShiftWarning = "";
+      try {
+        const resBridge = await bridgeLegacyEntryToKasa({
+          businessDate: systemToday,
+          reservationId: reservation.id,
+          idempotencyKey: `rack_upay_${newUpperPay.id}`,
+          entryType: "PAYMENT",
+          code: "CASH_IN",
+          windowNo: 1,
+          amount: numericAmount,
+          currency: currency as KasaCurrency,
+          paymentChannel: "CASH",
+          description: `Üst Folyo Tahsilatı (${splitId})`,
+          fallbackFxRates: { EUR: lockedRates.EUR, USD: lockedRates.USD, GBP: lockedRates.GBP },
+          actor: {
+            uid: currentUser.uid,
+            email: currentUser.email || "",
+            name: currentUser.displayName || roleCfg.shortLabel,
+            role: resolveKasaRole(currentUserRole),
+          },
+        });
+        if (resBridge.shiftWarning) kasaShiftWarning = ` (${resBridge.shiftWarning})`;
+      } catch (kasaErr) {
+        console.warn("KASA Upper payment bridge skipped:", kasaErr);
+      }
+
       setRackUpperPaymentDrafts((prev) => ({
         ...prev,
         [draftKey]: { amount: "", currency },
       }));
 
       setBannerMsg({
-        type: "info",
+        type: kasaShiftWarning ? "error" : "info",
         text: `Oda ${reservation.roomNumber} Üst Folyo ödemesi kaydedildi: ${formatForeignCurrencyValue(
           numericAmount,
           currency
-        )} (-${tlAmount.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL).`,
+        )} (-${tlAmount.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL).${kasaShiftWarning}`,
       });
     } catch (err) {
       setBannerMsg({ type: "error", text: "Üst folyo ödemesi Firestore'a kaydedilemedi." });
@@ -1869,6 +2001,31 @@ export function usePmsFolioAndRackActions(base: any) {
         paymentStatus: nextPaymentStatus,
         updatedAt: serverTimestamp(),
       });
+      if (currentUser) {
+        const candidateKeys = [
+          `rack_chg_${chargeId}`,
+          `rack_ext_pay_${chargeId}`,
+          `pos_${chargeId}`,
+        ];
+        for (const refEntryId of candidateKeys) {
+          try {
+            const vb = await bridgeLegacyVoidToKasa({
+              businessDate: systemToday,
+              refEntryId,
+              reason,
+              actor: {
+                uid: currentUser.uid,
+                email: currentUser.email || "",
+                name: currentUser.displayName || roleCfg.shortLabel,
+                role: resolveKasaRole(currentUserRole),
+              },
+            });
+            if (vb.bridged) break;
+          } catch (kasaVoidErr) {
+            console.warn("KASA VOID bridge skipped:", kasaVoidErr);
+          }
+        }
+      }
       await recordAuditLog({
         action: "FOLIO_VOID",
         module: "ALT_FOLYO",

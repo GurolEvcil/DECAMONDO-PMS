@@ -6,6 +6,7 @@ import {
   type CashierShift,
   type KasaAuditLog,
   type KasaBusinessDate,
+  type KasaFolio,
   type KasaLedgerEntry,
   type ShiftReconciliation,
 } from "../../types/kasa";
@@ -28,6 +29,7 @@ interface KasaReportsTabProps {
   todayEntries: KasaLedgerEntry[];
   fxMovements: CashMovement[];
   auditLogs: KasaAuditLog[];
+  pendingInvoiceFolios?: KasaFolio[];
 }
 
 export default function KasaReportsTab({
@@ -39,6 +41,7 @@ export default function KasaReportsTab({
   todayEntries,
   fxMovements,
   auditLogs,
+  pendingInvoiceFolios = [],
 }: KasaReportsTabProps) {
   const canViewAudit = KASA_ROLE_CAPABILITIES[role].canViewAuditLogs;
 
@@ -290,6 +293,23 @@ export default function KasaReportsTab({
 
   return (
     <div className="space-y-4">
+      {pendingInvoiceFolios.length > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 text-xs space-y-1.5">
+          <div className="font-extrabold text-amber-950">
+            Fatura Bekleyen Çıkışlar (pendingInvoice: {pendingInvoiceFolios.length})
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {pendingInvoiceFolios.map((f) => (
+              <span
+                key={f.folio_id}
+                className="px-2 py-0.5 rounded bg-white border border-amber-300 font-mono text-[11px] font-bold text-amber-900"
+              >
+                {f.room_number ? `Oda ${f.room_number} · ` : ""}{f.title}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
         {reports.map((rep) => (
           <div

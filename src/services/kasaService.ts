@@ -405,7 +405,7 @@ export function subscribeShiftReconciliations(
   onError?: (err: unknown) => void
 ): Unsubscribe {
   const q = query(
-    collection(db, "shift_reconciliations"),
+    collection(db, "kasa_shift_reconciliations"),
     where("business_date", "==", businessDate),
     orderBy("created_at", "desc")
   );
@@ -765,7 +765,7 @@ export async function closeCashierShiftBlindDrop(
 
     // Tüm mutabakat satırlarını append-only kaydet
     for (const r of recons) {
-      tx.set(doc(db, "shift_reconciliations", r.recon_id), r);
+      tx.set(doc(db, "kasa_shift_reconciliations", r.recon_id), r);
     }
 
     // Net zarf devri (Sayım - Sabit Avans) hareketlerini yaz
@@ -941,19 +941,93 @@ export async function ensureFolioWithWindows(params: {
   return folio;
 }
 
-export async function checkGuestFolioCanCheckOut(folioId: string): Promise<{
+export interface CheckOutGateResult {
   canCheckOut: boolean;
+  /** Geriye dönük uyumluluk için totalTry ile aynı */
   balanceTry: number;
-}> {
-  const snap = await getDocs(
-    query(collection(db, "ledger_entries"), where("folio_id", "==", folioId))
+  totalTry: number;
+  byWindow: Record<FolioWindowNo, number>;
+  openWindows: FolioWindowNo[];
+  overpaidWindows: FolioWindowNo[];
+  hasUninvoicedCharges: boolean;
+  blockReason: string | null;
+}
+
+/**
+ * 4 folyo penceresinin HER BİRİNİ ayrı ayrı 0,00 TL olarak denetler.
+ * Toplam 0 olsa bile bir pencere +1000 ve diğer pencere -1000 ise Check-Out BLOKlanır.
+ */
+export function evaluateCheckOutWindows(
+  entries: KasaLedgerEntry[],
+  lockedEntryIds: Set<string> = new Set()
+): CheckOutGateResult {
+  const { totalTry, byWindow } = computeFolioBalances(entries);
+  const openWindows: FolioWindowNo[] = [];
+  const overpaidWindows: FolioWindowNo[] = [];
+
+  ([1, 2, 3, 4] as FolioWindowNo[]).forEach((w) => {
+    const val = byWindow[w];
+    if (val > 0.005) openWindows.push(w);
+    else if (val < -0.005) overpaidWindows.push(w);
+  });
+
+  const hasUninvoicedCharges = entries.some(
+    (e) =>
+      (e.entry_type === "CHARGE" || e.entry_type === "PAID_OUT") &&
+      e.base_amount > 0 &&
+      !lockedEntryIds.has(e.entry_id)
   );
-  const entries = snap.docs.map((d) => d.data() as KasaLedgerEntry);
-  const { totalTry } = computeFolioBalances(entries);
+
+  const canCheckOut = openWindows.length === 0 && overpaidWindows.length === 0;
+  let blockReason: string | null = null;
+  if (!canCheckOut) {
+    const parts: string[] = [];
+    if (openWindows.length > 0) {
+      parts.push(
+        `Açık borçlu pencere: ${openWindows.map((w) => `P${w} (${byWindow[w].toFixed(2)} TL)`).join(", ")}`
+      );
+    }
+    if (overpaidWindows.length > 0) {
+      parts.push(
+        `Fazla ödemeli (alacak) pencere: ${overpaidWindows
+          .map((w) => `P${w} (${byWindow[w].toFixed(2)} TL)`)
+          .join(", ")} — REFUND veya DEPOSIT transferi yapın`
+      );
+    }
+    if (Math.abs(totalTry) < 0.005) {
+      parts.push("Toplam 0,00 TL olsa da pencereler arası mahsup/transfer zorunludur.");
+    }
+    blockReason = parts.join(" · ");
+  }
+
   return {
-    canCheckOut: Math.abs(totalTry) < 0.005,
+    canCheckOut,
     balanceTry: totalTry,
+    totalTry,
+    byWindow,
+    openWindows,
+    overpaidWindows,
+    hasUninvoicedCharges,
+    blockReason,
   };
+}
+
+export async function checkGuestFolioCanCheckOut(
+  folioId: string
+): Promise<CheckOutGateResult> {
+  const [entriesSnap, invSnap] = await Promise.all([
+    getDocs(query(collection(db, "ledger_entries"), where("folio_id", "==", folioId))),
+    getDocs(query(collection(db, "invoices"), where("folio_id", "==", folioId))),
+  ]);
+  const entries = entriesSnap.docs.map((d) => d.data() as KasaLedgerEntry);
+  const lockedIds = new Set<string>();
+  invSnap.docs.forEach((d) => {
+    const data = d.data() as KasaInvoice;
+    if (data.status === "ISSUED" && Array.isArray(data.entry_ids)) {
+      data.entry_ids.forEach((id) => lockedIds.add(id));
+    }
+  });
+  return evaluateCheckOutWindows(entries, lockedIds);
 }
 
 export interface PostLedgerEntryInput {
@@ -1961,25 +2035,27 @@ export async function executeNightAuditAtomic(params: {
   const bDateRef = doc(db, "business_dates", params.businessDate);
   const nextDate = addDaysISO(params.businessDate, 1);
 
-  // 1. OPEN -> AUDITING işaretle
+  // 1. Eksikse OPEN oluştur, ardından OPEN -> AUDITING işaretle (firestore.rules uyumlu)
+  const existingBeforeAudit = await getDoc(bDateRef);
+  if (!existingBeforeAudit.exists()) {
+    await setDoc(bDateRef, {
+      date: params.businessDate,
+      status: "OPEN" as const,
+      opened_at: nowIso(),
+      closed_at: null,
+      audit_run_by: null,
+      opening_ledger_totals: zeroTotals(),
+      closing_ledger_totals: null,
+      trial_balance_diff: 0,
+    });
+  }
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(bDateRef);
     if (snap.exists() && snap.data()?.status === "CLOSED") {
       throw new Error(`${params.businessDate} iş günü zaten kapatılmış (idempotent koruma).`);
     }
-    const existing = snap.exists()
-      ? (snap.data() as KasaBusinessDate)
-      : {
-          date: params.businessDate,
-          status: "OPEN" as const,
-          opened_at: nowIso(),
-          closed_at: null,
-          audit_run_by: null,
-          opening_ledger_totals: zeroTotals(),
-          closing_ledger_totals: null,
-          trial_balance_diff: 0,
-        };
-    tx.set(bDateRef, {
+    const existing = snap.data() as KasaBusinessDate;
+    tx.update(bDateRef, {
       ...existing,
       status: "AUDITING",
       audit_run_by: params.actor.uid,
@@ -2060,7 +2136,11 @@ export async function executeNightAuditAtomic(params: {
     closing_ledger_totals: null,
     trial_balance_diff: 0,
   };
-  batch.set(doc(db, "business_dates", nextDate), nextDay);
+  const nextDateRef = doc(db, "business_dates", nextDate);
+  const nextDateSnap = await getDoc(nextDateRef);
+  if (!nextDateSnap.exists()) {
+    batch.set(nextDateRef, nextDay);
+  }
 
   const audit = buildAuditDoc({
     businessDate: params.businessDate,
@@ -2082,4 +2162,604 @@ export async function executeNightAuditAtomic(params: {
   await batch.commit();
 
   return { trialBalance, nextBusinessDate: nextDate, postedCount };
+}
+
+// ============================================================================
+// ADIM 3: REZERVASYON YAŞAM DÖNGÜSÜ GEÇİŞ KİLİTLERİ (CHECK-IN / ROOM CHANGE / CHECK-OUT)
+// ============================================================================
+
+export function buildDefaultRoutingRules(params: {
+  accommodationType?: string;
+  channelName?: string;
+}): FolioRoutingRule[] {
+  const acc = String(params.accommodationType || "").toUpperCase();
+  const ch = String(params.channelName || "").toUpperCase();
+  const isAgencyOrOta =
+    acc === "AGENCY_DISCOUNTED" ||
+    ch === "BOOKING_COM" ||
+    ch === "EXPEDIA" ||
+    ch === "AGENCY";
+
+  if (isAgencyOrOta) {
+    return [
+      { dept_code: "ROOM_REV", target_window_no: 1 },
+      { dept_code: "ALLOW_ROOM", target_window_no: 1 },
+      { dept_code: "MINIBAR", target_window_no: 2 },
+      { dept_code: "FB_FOOD", target_window_no: 2 },
+      { dept_code: "FB_ALC", target_window_no: 2 },
+      { dept_code: "SPA_WELLNESS", target_window_no: 2 },
+      { dept_code: "PAID_OUT", target_window_no: 2 },
+    ];
+  }
+  return [
+    { dept_code: "*", target_window_no: 2 },
+  ];
+}
+
+export async function ensureGuestFolioForReservation(params: {
+  reservationId: string;
+  resCode: string;
+  roomNumber?: string | null;
+  guestName: string;
+  accommodationType?: string;
+  channelName?: string;
+}): Promise<KasaFolio> {
+  const folioId = `FOL_RES_${params.reservationId}`;
+  return ensureFolioWithWindows({
+    folioId,
+    folioType: "GUEST",
+    reservationId: params.reservationId,
+    roomNumber: params.roomNumber || null,
+    title: `${params.roomNumber ? `Oda ${params.roomNumber} · ` : ""}${params.guestName} (${params.resCode})`,
+    routingRules: buildDefaultRoutingRules({
+      accommodationType: params.accommodationType,
+      channelName: params.channelName,
+    }),
+  });
+}
+
+/**
+ * CHECK-IN ATOMİK KANCASI:
+ * 1. GUEST folyosu + windows/1..4 açar (idempotent)
+ * 2. DEPOSIT folyosundaki bakiyeyi orijinal fx_rate & base_amount korunarak GUEST'e devreder
+ * 3. DAY_USE ise günlük kullanım ücretini anında ROOM_REV olarak post eder
+ */
+export async function openGuestFolioAndTransferDeposits(params: {
+  businessDate: string;
+  reservationId: string;
+  resCode: string;
+  roomNumber: string;
+  guestName: string;
+  accommodationType?: string;
+  channelName?: string;
+  dayUseAmount?: number;
+  dayUseCurrency?: KasaCurrency;
+  fxRates?: KasaFxRate[];
+  deptCodes?: KasaDepartmentCode[];
+  actor: KasaActor;
+}): Promise<{ folio: KasaFolio; transferredDepositsCount: number; dayUsePosted: boolean }> {
+  const folio = await ensureGuestFolioForReservation({
+    reservationId: params.reservationId,
+    resCode: params.resCode,
+    roomNumber: params.roomNumber,
+    guestName: params.guestName,
+    accommodationType: params.accommodationType,
+    channelName: params.channelName,
+  });
+
+  const depFolioId = `FOL_DEP_${params.reservationId}`;
+  const depSnap = await getDocs(
+    query(collection(db, "ledger_entries"), where("folio_id", "==", depFolioId))
+  );
+  const depEntries = depSnap.docs
+    .map((d) => d.data() as KasaLedgerEntry)
+    .filter((e) => e.entry_type === "PAYMENT" && e.amount < 0);
+
+  let transferredDepositsCount = 0;
+  for (const dep of depEntries) {
+    const outKey = `ci_dep_${params.reservationId}_${dep.entry_id}_OUT`;
+    const inKey = `ci_dep_${params.reservationId}_${dep.entry_id}_IN`;
+    const absAmt = round2(Math.abs(dep.amount));
+    const absBase = round2(Math.abs(dep.base_amount));
+
+    await runTransaction(db, async (tx) => {
+      const existingIn = await tx.get(doc(db, "ledger_entries", inKey));
+      if (existingIn.exists()) return;
+      const ts = nowIso();
+
+      const outEntry: KasaLedgerEntry = {
+        entry_id: outKey,
+        idempotency_key: outKey,
+        business_date: params.businessDate,
+        folio_id: depFolioId,
+        folio_type: "DEPOSIT",
+        window_no: dep.window_no,
+        shift_id: null,
+        entry_type: "TRANSFER",
+        code: "DEPOSIT_IN",
+        description: `Check-In Avans Devri → Oda ${params.roomNumber}`,
+        currency: dep.currency,
+        amount: absAmt,
+        fx_rate: dep.fx_rate,
+        base_amount: absBase,
+        fx_diff_amount: 0,
+        tax_breakdown: calculateTurkishTaxBreakdown(absBase, 0, 0),
+        payment_channel: "NONE",
+        pos_terminal_id: null,
+        card_masked: null,
+        doc_no: dep.entry_id,
+        reason_code: null,
+        ref_entry_id: dep.entry_id,
+        created_by: params.actor.uid,
+        approved_by: null,
+        created_at: ts,
+      };
+      const inEntry: KasaLedgerEntry = {
+        ...outEntry,
+        entry_id: inKey,
+        idempotency_key: inKey,
+        folio_id: folio.folio_id,
+        folio_type: "GUEST",
+        window_no: 1,
+        description: `Check-In Avans Devri ← DEPOSIT (${params.resCode})`,
+        amount: -absAmt,
+        base_amount: -absBase,
+        tax_breakdown: calculateTurkishTaxBreakdown(-absBase, 0, 0),
+      };
+      tx.set(doc(db, "ledger_entries", outKey), outEntry);
+      tx.set(doc(db, "ledger_entries", inKey), inEntry);
+    });
+    transferredDepositsCount += 1;
+  }
+
+  let dayUsePosted = false;
+  if (
+    String(params.accommodationType || "").toUpperCase() === "DAY_USE" &&
+    Number(params.dayUseAmount || 0) > 0 &&
+    params.fxRates &&
+    params.fxRates.length > 0
+  ) {
+    await postLedgerEntryAtomic({
+      idempotencyKey: `ci_dayuse_${params.reservationId}`,
+      businessDate: params.businessDate,
+      folioId: folio.folio_id,
+      windowNo: 1,
+      shiftId: null,
+      entryType: "CHARGE",
+      code: "ROOM_REV",
+      description: `DAY USE Kullanım Ücreti — Oda ${params.roomNumber}`,
+      currency: params.dayUseCurrency || "EUR",
+      amount: round2(Number(params.dayUseAmount)),
+      fxRates: params.fxRates,
+      deptCodes:
+        params.deptCodes && params.deptCodes.length > 0
+          ? params.deptCodes
+          : [...DEFAULT_KASA_DEPARTMENT_CODES],
+      paymentChannel: "NONE",
+      actor: params.actor,
+    });
+    dayUsePosted = true;
+  }
+
+  return { folio, transferredDepositsCount, dayUsePosted };
+}
+
+/**
+ * UNDO CHECK-IN: Aynı iş günü, faturasız ve sonradan aktif harcama/ödeme yoksa
+ * DEPOSIT devrini ters kayıtla geri alır ve GUEST folyosunu pasife (SETTLED) çeker.
+ */
+export async function undoCheckInAtomic(params: {
+  businessDate: string;
+  checkedInBusinessDate: string;
+  reservationId: string;
+  actor: KasaActor;
+}): Promise<void> {
+  if (params.businessDate !== params.checkedInBusinessDate) {
+    throw new Error("Check-In geri alma yalnızca aynı iş günü içinde yapılabilir.");
+  }
+  const folioId = `FOL_RES_${params.reservationId}`;
+  const depFolioId = `FOL_DEP_${params.reservationId}`;
+  const [folioSnap, entriesSnap, invSnap] = await Promise.all([
+    getDoc(doc(db, "folios", folioId)),
+    getDocs(query(collection(db, "ledger_entries"), where("folio_id", "==", folioId))),
+    getDocs(query(collection(db, "invoices"), where("folio_id", "==", folioId))),
+  ]);
+  if (!folioSnap.exists()) return;
+
+  const hasIssuedInv = invSnap.docs.some((d) => d.data()?.status === "ISSUED");
+  if (hasIssuedInv) {
+    throw new Error("Fatura kesilmiş bir rezervasyonda Check-In geri alınamaz.");
+  }
+
+  const entries = entriesSnap.docs.map((d) => d.data() as KasaLedgerEntry);
+  const activeManualEntries = entries.filter(
+    (e) =>
+      e.entry_type !== "TRANSFER" &&
+      e.entry_type !== "VOID" &&
+      !entries.some((v) => v.entry_type === "VOID" && v.ref_entry_id === e.entry_id)
+  );
+  if (activeManualEntries.length > 0) {
+    throw new Error(
+      "Check-In sonrası aktif harcama veya ödeme bulunuyor. Önce VOID işlemi yapın."
+    );
+  }
+
+  const ciDepTransfers = entries.filter((e) => e.entry_id.startsWith(`ci_dep_${params.reservationId}_`) && e.entry_id.endsWith("_IN"));
+  await runTransaction(db, async (tx) => {
+    const ts = nowIso();
+    for (const trf of ciDepTransfers) {
+      const revOutId = `rev_${trf.entry_id}_OUT`;
+      const revInId = `rev_${trf.entry_id}_IN`;
+      const negTax = (t: KasaLedgerEntry["tax_breakdown"]) => ({
+        net_amount: round2(-t.net_amount),
+        vat_rate: t.vat_rate,
+        vat_amount: round2(-t.vat_amount),
+        accommodation_tax_rate: t.accommodation_tax_rate,
+        accommodation_tax_amount: round2(-t.accommodation_tax_amount),
+        gross_amount: round2(-t.gross_amount),
+      });
+      const revOut: KasaLedgerEntry = {
+        ...trf,
+        entry_id: revOutId,
+        idempotency_key: revOutId,
+        amount: round2(-trf.amount),
+        base_amount: round2(-trf.base_amount),
+        fx_diff_amount: round2(-(trf.fx_diff_amount || 0)),
+        tax_breakdown: negTax(trf.tax_breakdown),
+        description: `Undo Check-In Avans İadesi → DEPOSIT`,
+        ref_entry_id: trf.entry_id,
+        created_by: params.actor.uid,
+        approved_by: params.actor.uid,
+        created_at: ts,
+      };
+      const revIn: KasaLedgerEntry = {
+        ...trf,
+        entry_id: revInId,
+        idempotency_key: revInId,
+        folio_id: depFolioId,
+        folio_type: "DEPOSIT",
+        description: `Undo Check-In Avans İadesi ← GUEST`,
+        ref_entry_id: trf.entry_id,
+        created_by: params.actor.uid,
+        approved_by: params.actor.uid,
+        created_at: ts,
+      };
+      tx.set(doc(db, "ledger_entries", revOutId), revOut);
+      tx.set(doc(db, "ledger_entries", revInId), revIn);
+    }
+    tx.update(doc(db, "folios", folioId), { status: "SETTLED", updated_at: ts });
+    const audit = buildAuditDoc({
+      businessDate: params.businessDate,
+      actionType: "TRANSFER",
+      entityType: "folios",
+      entityId: folioId,
+      actor: params.actor,
+      reason: "UNDO_CHECK_IN",
+    });
+    tx.set(doc(db, "kasa_audit_logs", audit.log_id), audit);
+  });
+}
+
+export type RoomChangePricingMode = "SAME_RATE" | "NEW_CATEGORY_RATE" | "CUSTOM_DIFF";
+
+/**
+ * ROOM CHANGE ATOMİK KANCASI:
+ * reservations.roomNumber, eski oda isDirty, folios.room_number ve dailyRatesEUR güncellenir;
+ * geçmiş ledger_entries satırlarına KESİNLİKLE dokunulmaz.
+ */
+export async function syncFolioOnRoomChange(params: {
+  businessDate: string;
+  reservationId: string;
+  oldRoomNumber: string;
+  newRoomNumber: string;
+  oldRoomUnused?: boolean;
+  pricingMode?: RoomChangePricingMode;
+  effectiveFrom?: "TODAY" | "TOMORROW";
+  newCategoryRateEur?: number;
+  customDiffEur?: number;
+  reasonCode: string;
+  actor: KasaActor;
+}): Promise<void> {
+  const folioId = `FOL_RES_${params.reservationId}`;
+  const resRef = doc(db, "reservations", params.reservationId);
+  const folioRef = doc(db, "folios", folioId);
+  const oldRoomRef = doc(db, "rooms", params.oldRoomNumber);
+
+  await runTransaction(db, async (tx) => {
+    const [resSnap, folioSnap] = await Promise.all([
+      tx.get(resRef),
+      tx.get(folioRef),
+    ]);
+    if (!resSnap.exists()) throw new Error("Rezervasyon bulunamadı.");
+    const resData = resSnap.data() || {};
+
+    const nextDailyRates = { ...(resData.dailyRatesEUR || {}) } as Record<string, string>;
+    if (params.pricingMode && params.pricingMode !== "SAME_RATE") {
+      const startIso =
+        params.effectiveFrom === "TOMORROW"
+          ? addDaysISO(params.businessDate, 1)
+          : params.businessDate;
+      Object.keys(nextDailyRates).forEach((dateKey) => {
+        if (dateKey >= startIso) {
+          const cur = Number(nextDailyRates[dateKey] || 0);
+          if (params.pricingMode === "NEW_CATEGORY_RATE" && params.newCategoryRateEur != null) {
+            nextDailyRates[dateKey] = String(round2(params.newCategoryRateEur));
+          } else if (params.pricingMode === "CUSTOM_DIFF" && params.customDiffEur != null) {
+            nextDailyRates[dateKey] = String(round2(Math.max(0, cur + params.customDiffEur)));
+          }
+        }
+      });
+    }
+
+    const ts = nowIso();
+    tx.update(resRef, {
+      roomNumber: params.newRoomNumber,
+      ...(params.pricingMode && params.pricingMode !== "SAME_RATE"
+        ? { dailyRatesEUR: nextDailyRates }
+        : {}),
+      updatedAt: serverTimestamp(),
+    });
+
+    if (!params.oldRoomUnused && params.oldRoomNumber) {
+      tx.update(oldRoomRef, {
+        isDirty: true,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (folioSnap.exists()) {
+      tx.update(folioRef, {
+        room_number: params.newRoomNumber,
+        updated_at: ts,
+      });
+    }
+
+    const audit = buildAuditDoc({
+      businessDate: params.businessDate,
+      actionType: "ROOM_CHANGE",
+      entityType: "folios",
+      entityId: folioId,
+      actor: params.actor,
+      beforeSnapshot: { roomNumber: params.oldRoomNumber },
+      afterSnapshot: {
+        roomNumber: params.newRoomNumber,
+        pricingMode: params.pricingMode || "SAME_RATE",
+        effectiveFrom: params.effectiveFrom || "TODAY",
+        oldRoomUnused: Boolean(params.oldRoomUnused),
+      },
+      reason: params.reasonCode,
+    });
+    tx.set(doc(db, "kasa_audit_logs", audit.log_id), audit);
+  });
+}
+
+/**
+ * Pencere bazlı CITY LEDGER (krediye kaldırma) devri.
+ * P1 (sözleşmeli cari) => RECEPTIONIST+; P2 veya SKIPPER => SUPERVISOR / ADMIN_GM.
+ */
+export async function transferWindowToCityLedger(params: {
+  businessDate: string;
+  guestFolioId: string;
+  windowNo: FolioWindowNo;
+  cityFolioId: string;
+  amount: number;
+  currency: KasaCurrency;
+  isSkipper?: boolean;
+  reason: string;
+  fxRates: KasaFxRate[];
+  actor: KasaActor;
+  approvedBy?: string | null;
+}) {
+  const isRestricted = params.windowNo === 2 || Boolean(params.isSkipper);
+  if (
+    isRestricted &&
+    !["SUPERVISOR", "ADMIN_GM", "GENERAL_CASHIER"].includes(params.actor.role) &&
+    !params.approvedBy
+  ) {
+    throw new Error(
+      "Pencere 2 veya Skipper cari devri yalnızca SUPERVISOR / ADMIN_GM yetkisiyle yapılabilir."
+    );
+  }
+  if (isRestricted && !params.reason.trim()) {
+    throw new Error("Pencere 2 veya Skipper devri için açıklama zorunludur.");
+  }
+  return transferFolioEntryAtomic({
+    businessDate: params.businessDate,
+    fromFolioId: params.guestFolioId,
+    fromWindowNo: params.windowNo,
+    toFolioId: params.cityFolioId,
+    toWindowNo: 1,
+    amount: params.amount,
+    currency: params.currency,
+    description: params.isSkipper
+      ? `SKIPPER City Ledger Devri: ${params.reason}`
+      : params.reason || `P${params.windowNo} City Ledger Devri`,
+    fxRates: params.fxRates,
+    actor: params.actor,
+    approvedBy: params.approvedBy || params.actor.uid,
+  });
+}
+
+/**
+ * UNDO CHECK-OUT: Aynı iş günü, SUPERVISOR+, faturasız ve oda başka misafire atanmamış olmalı.
+ */
+export async function undoCheckOutAtomic(params: {
+  businessDate: string;
+  checkedOutBusinessDate: string;
+  reservationId: string;
+  roomOccupiedByOther: boolean;
+  actor: KasaActor;
+}): Promise<void> {
+  if (params.businessDate !== params.checkedOutBusinessDate) {
+    throw new Error("Undo Check-Out yalnızca aynı iş günü içinde yapılabilir.");
+  }
+  if (!["SUPERVISOR", "ADMIN_GM", "GENERAL_CASHIER"].includes(params.actor.role)) {
+    throw new Error("Undo Check-Out için SUPERVISOR veya ADMIN_GM yetkisi gerekir.");
+  }
+  if (params.roomOccupiedByOther) {
+    throw new Error("Oda başka bir aktif misafire atandığı için Check-Out geri alınamaz.");
+  }
+  const folioId = `FOL_RES_${params.reservationId}`;
+  const [invSnap, entriesSnap] = await Promise.all([
+    getDocs(query(collection(db, "invoices"), where("folio_id", "==", folioId))),
+    getDocs(query(collection(db, "ledger_entries"), where("folio_id", "==", folioId))),
+  ]);
+  if (invSnap.docs.some((d) => d.data()?.status === "ISSUED")) {
+    throw new Error("Fatura kesilmiş bir çıkış geri alınamaz.");
+  }
+  const cityTrfs = entriesSnap.docs
+    .map((d) => d.data() as KasaLedgerEntry)
+    .filter((e) => e.entry_type === "TRANSFER" && e.code === "CITY_LEDGER_TRF" && e.business_date === params.businessDate);
+
+  await runTransaction(db, async (tx) => {
+    const ts = nowIso();
+    for (const trf of cityTrfs) {
+      const revId = `rev_co_${trf.entry_id}`;
+      const t = trf.tax_breakdown;
+      tx.set(doc(db, "ledger_entries", revId), {
+        ...trf,
+        entry_id: revId,
+        idempotency_key: revId,
+        amount: round2(-trf.amount),
+        base_amount: round2(-trf.base_amount),
+        fx_diff_amount: round2(-(trf.fx_diff_amount || 0)),
+        tax_breakdown: {
+          net_amount: round2(-t.net_amount),
+          vat_rate: t.vat_rate,
+          vat_amount: round2(-t.vat_amount),
+          accommodation_tax_rate: t.accommodation_tax_rate,
+          accommodation_tax_amount: round2(-t.accommodation_tax_amount),
+          gross_amount: round2(-t.gross_amount),
+        },
+        description: `Undo Check-Out City Ledger İadesi`,
+        ref_entry_id: trf.entry_id,
+        created_by: params.actor.uid,
+        approved_by: params.actor.uid,
+        created_at: ts,
+      });
+    }
+    tx.update(doc(db, "folios", folioId), { status: "OPEN", updated_at: ts });
+    tx.update(doc(db, "reservations", params.reservationId), {
+      lifecycle: "INHOUSE",
+      updatedAt: serverTimestamp(),
+    });
+  });
+}
+
+// ============================================================================
+// ADIM 4: ESKİ FOLYO / RACK / MINIBAR → KASA ÇİFT GÜVENLİ KÖPRÜ (DUAL-SAFE)
+// ============================================================================
+
+export async function bridgeLegacyEntryToKasa(params: {
+  businessDate: string;
+  reservationId: string;
+  idempotencyKey: string;
+  entryType: "CHARGE" | "PAYMENT";
+  code: string;
+  windowNo: FolioWindowNo;
+  amount: number;
+  currency: KasaCurrency;
+  description: string;
+  paymentChannel?: LedgerPaymentChannel;
+  fallbackFxRates?: Partial<Record<KasaCurrency, number>>;
+  actor: KasaActor;
+}): Promise<{ bridged: boolean; entryId?: string; shiftWarning?: string }> {
+  const folioId = `FOL_RES_${params.reservationId}`;
+  const folioSnap = await getDoc(doc(db, "folios", folioId));
+  if (!folioSnap.exists()) {
+    return { bridged: false };
+  }
+
+  let shiftId: string | null = null;
+  if (params.entryType === "PAYMENT") {
+    const shiftSnap = await getDocs(
+      query(
+        collection(db, "cashier_shifts"),
+        where("business_date", "==", params.businessDate),
+        where("cashier_id", "==", params.actor.uid),
+        where("status", "==", "OPEN")
+      )
+    );
+    if (shiftSnap.empty) {
+      return {
+        bridged: false,
+        shiftWarning:
+          "Açık kasiyer vardiyası bulunmadığından tahsilat Kasa defterine aktarılmadı; Kasa modülünden vardiya açıp kontrol edin.",
+      };
+    }
+    shiftId = shiftSnap.docs[0].id;
+  }
+
+  const fxSnap = await getDocs(
+    query(collection(db, "fx_rates"), where("business_date", "==", params.businessDate))
+  );
+  const fxRates: KasaFxRate[] = fxSnap.docs.map((d) => d.data() as KasaFxRate);
+  if (!fxRates.some((r) => r.currency_code === "TRY")) {
+    fxRates.push({
+      business_date: params.businessDate,
+      currency_code: "TRY",
+      buy_rate: 1,
+      sell_rate: 1,
+      cb_rate: 1,
+      source: "MANUAL",
+      updated_by: params.actor.uid,
+      updated_at: nowIso(),
+    });
+  }
+  (["EUR", "USD", "GBP"] as KasaCurrency[]).forEach((cur) => {
+    if (!fxRates.some((r) => r.currency_code === cur)) {
+      const fallback = Number(params.fallbackFxRates?.[cur] || 0);
+      if (fallback > 0) {
+        fxRates.push({
+          business_date: params.businessDate,
+          currency_code: cur,
+          buy_rate: fallback,
+          sell_rate: fallback,
+          cb_rate: fallback,
+          source: "MANUAL",
+          updated_by: params.actor.uid,
+          updated_at: nowIso(),
+        });
+      }
+    }
+  });
+
+  const entry = await postLedgerEntryAtomic({
+    idempotencyKey: params.idempotencyKey,
+    businessDate: params.businessDate,
+    folioId,
+    windowNo: params.windowNo,
+    shiftId,
+    entryType: params.entryType,
+    code: params.code,
+    currency: params.currency,
+    amount: params.entryType === "PAYMENT" ? -Math.abs(params.amount) : Math.abs(params.amount),
+    paymentChannel: params.paymentChannel || (params.entryType === "PAYMENT" ? "CASH" : "NONE"),
+    description: params.description.slice(0, 200),
+    deptCodes: [...DEFAULT_KASA_DEPARTMENT_CODES],
+    fxRates,
+    actor: params.actor,
+  });
+
+  return { bridged: true, entryId: entry.entry_id };
+}
+
+export async function bridgeLegacyVoidToKasa(params: {
+  businessDate: string;
+  refEntryId: string;
+  reason: string;
+  actor: KasaActor;
+}): Promise<{ bridged: boolean }> {
+  const refSnap = await getDoc(doc(db, "ledger_entries", params.refEntryId));
+  if (!refSnap.exists()) {
+    return { bridged: false };
+  }
+  await postVoidEntryAtomic({
+    refEntryId: params.refEntryId,
+    businessDate: params.businessDate,
+    reasonCode: "LEGACY_FOLIO_VOID",
+    reasonDetail: params.reason.trim() || "Operasyonel İptal",
+    actor: params.actor,
+  });
+  return { bridged: true };
 }

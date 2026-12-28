@@ -18,11 +18,14 @@ import {
 import { computeTrialBalance } from "../../services/kasaMathEngine";
 import {
   ensureFolioWithWindows,
-  executeNightAuditAtomic,
-  runNightAuditPreChecks,
   type KasaActor,
   type NightAuditRoomChargeItem,
 } from "../../services/kasaService";
+import {
+  executeUnifiedNightAudit,
+  validateNightAuditPreconditions,
+  type UnifiedNightAuditPreconditions,
+} from "../../services/unifiedNightAuditService";
 import { formatTry } from "./kasaReportExport";
 
 export interface NightAuditReservationRef {
@@ -35,6 +38,7 @@ export interface NightAuditReservationRef {
   checkIn: string;
   checkOut: string;
   dailyRatesEUR?: Record<string, string | number>;
+  postedNights?: string[];
 }
 
 interface KasaNightAuditTabProps {
@@ -61,7 +65,7 @@ export default function KasaNightAuditTab({
   onNotify,
 }: KasaNightAuditTabProps) {
   const caps = KASA_ROLE_CAPABILITIES[actor.role];
-  const [preChecks, setPreChecks] = useState<NightAuditPreCheckResult | null>(null);
+  const [preChecks, setPreChecks] = useState<UnifiedNightAuditPreconditions | null>(null);
   const [checking, setChecking] = useState(false);
   const [running, setRunning] = useState(false);
 
@@ -69,25 +73,13 @@ export default function KasaNightAuditTab({
     () => reservations.filter((r) => r.lifecycle === "INHOUSE"),
     [reservations]
   );
-  const pendingDueOutsCount = useMemo(
-    () => inhouseList.filter((r) => r.checkOut <= businessDate).length,
-    [inhouseList, businessDate]
-  );
-  const pendingArrivalsCount = useMemo(
-    () =>
-      reservations.filter(
-        (r) => r.lifecycle === "CONFIRMED" && r.checkIn <= businessDate
-      ).length,
-    [reservations, businessDate]
-  );
 
   const loadChecks = useCallback(async () => {
     setChecking(true);
     try {
-      const res = await runNightAuditPreChecks({
+      const res = await validateNightAuditPreconditions({
         businessDate,
-        pendingDueOutsCount,
-        pendingArrivalsCount,
+        reservations,
       });
       setPreChecks(res);
     } catch (err) {
@@ -95,7 +87,7 @@ export default function KasaNightAuditTab({
     } finally {
       setChecking(false);
     }
-  }, [businessDate, pendingDueOutsCount, pendingArrivalsCount, onNotify]);
+  }, [businessDate, reservations, onNotify]);
 
   useEffect(() => {
     void loadChecks();
@@ -152,19 +144,17 @@ export default function KasaNightAuditTab({
         }
       }
 
-      const result = await executeNightAuditAtomic({
+      const result = await executeUnifiedNightAudit({
         businessDate,
         actor,
-        nightlyRoomCharges: previewRoomCharges,
+        reservations,
         fxRates,
         deptCodes,
-        pendingDueOutsCount,
-        pendingArrivalsCount,
       });
 
       onNotify(
         "success",
-        `Night Audit tamamlandı! ${result.postedCount} odaya gecelik ücret post edildi. Yeni iş günü: ${result.nextBusinessDate}`
+        `Birleşik Night Audit tamamlandı! ${result.postedCount} odaya gecelik ücret post edildi. Yeni iş günü: ${result.nextBusinessDate}`
       );
       await loadChecks();
     } catch (err) {
