@@ -1,3 +1,5 @@
+import { DoorOpen } from "lucide-react";
+import RoomStatusQuickSheet from "./RoomStatusQuickSheet";
 import React, { useEffect, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { ArrowLeft, LogOut, Smartphone, Sparkles, Wrench } from "lucide-react";
