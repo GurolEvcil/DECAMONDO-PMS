@@ -75,7 +75,7 @@ export default function TechMessagingPanel({
 
   const proofInputRef = useRef<HTMLInputElement | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -140,7 +140,10 @@ export default function TechMessagingPanel({
   }, [selectedItem, currentUserRole]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = messagesContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [messages.length]);
 
   const filteredItems = useMemo(() => {
@@ -550,7 +553,10 @@ export default function TechMessagingPanel({
                 )}
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-2.5">
+              <div
+                ref={messagesContainerRef}
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-2.5"
+              >
                 {messages.map((m) => {
                   const isMine = m.senderRole === currentUserRole;
                   const isSystem = m.senderRole === "SYSTEM";
@@ -619,7 +625,6 @@ export default function TechMessagingPanel({
                     </div>
                   );
                 })}
-                <div ref={messagesEndRef} />
               </div>
 
               <form
