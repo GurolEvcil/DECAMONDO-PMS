@@ -138,7 +138,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                         Giriş Yapan: <b className="font-mono text-sm">{checkedInToday}</b>
                       </span>
                     </div>
-                    <div className="px-3 py-1.5 bg-sky-600 text-white rounded-lg shadow-2xs flex items-center gap-2">
+                    <div className="px-3 py-1.5 bg-[#F3E083] text-slate-950 border border-[#cfb444] rounded-lg shadow-2xs flex items-center gap-2">
                       <span className="text-xs font-bold">
                         Toplam Beklenen: <b className="font-mono text-sm">{totalExpected}</b>
                       </span>
@@ -149,7 +149,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
             })()}
 
             {/* Araç Çubuğu: Arama ve Filtreler */}
-            <div className="p-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 no-print">
+            <div className="p-3 border-b border-[#cfb444]/60 bg-[#F3E083]/30 flex flex-wrap items-center justify-between gap-3 no-print">
               <div className="flex items-center gap-2">
                 <h1 className="text-sm font-extrabold text-slate-900 tracking-wide">
                   {activeModule === "RESERVATION" && "TÜM REZERVASYONLAR"}

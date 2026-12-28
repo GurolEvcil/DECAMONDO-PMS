@@ -236,10 +236,10 @@ export default function HousekeepingDashboard({
   return (
     <div className="flex flex-col gap-4">
       {/* Header Bar */}
-      <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4 no-print">
+      <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-[#90B780]/70 p-4 flex flex-wrap items-center justify-between gap-4 no-print">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 bg-emerald-50 border-emerald-200">
-            <ClipboardCheck className="w-5 h-5 text-emerald-700" />
+          <div className="w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 bg-[#90B780]/30 border-[#6d945e]/50">
+            <ClipboardCheck className="w-5 h-5 text-[#1f3a18]" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -258,7 +258,7 @@ export default function HousekeepingDashboard({
             <button
               type="button"
               onClick={onNavigateToRack}
-              className="px-3 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+              className="px-3 py-2 rounded-md border border-[#6d945e]/60 bg-[#90B780]/20 hover:bg-[#90B780]/35 text-xs font-semibold text-[#1f3a18] transition-colors cursor-pointer whitespace-nowrap"
             >
               Inhouse / Rack
             </button>
@@ -267,13 +267,13 @@ export default function HousekeepingDashboard({
       </div>
 
       {/* Üst Ana Görünüm Sekmeleri */}
-      <div className="flex flex-wrap items-center gap-2 bg-slate-100/90 border border-slate-200 rounded-xl p-1.5 no-print">
+      <div className="flex flex-wrap items-center gap-2 bg-[#90B780]/15 border border-[#90B780]/50 rounded-xl p-1.5 no-print">
         <button
           type="button"
           onClick={() => setActiveMainTab("RACK")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
             activeMainTab === "RACK"
-              ? "bg-slate-900 text-white shadow-xs"
+              ? "bg-[#90B780] text-slate-950 border border-[#6d945e] shadow-xs"
               : "bg-white text-slate-700 hover:bg-slate-50 border border-slate-200"
           }`}
         >
@@ -281,7 +281,7 @@ export default function HousekeepingDashboard({
           <span>Kirli Odalar &amp; Hızlı Temizlik (Rack Kartları)</span>
           <span
             className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
-              activeMainTab === "RACK" ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-700"
+              activeMainTab === "RACK" ? "bg-[#1f3a18] text-white" : "bg-slate-100 text-slate-700"
             }`}
           >
             {allActionableRooms.length}
@@ -293,7 +293,7 @@ export default function HousekeepingDashboard({
           onClick={() => setActiveMainTab("REPORTS")}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
             activeMainTab === "REPORTS"
-              ? "bg-sky-700 text-white shadow-xs"
+              ? "bg-[#90B780] text-slate-950 border border-[#6d945e] shadow-xs"
               : "bg-white text-slate-700 hover:bg-slate-50 border border-slate-200"
           }`}
         >

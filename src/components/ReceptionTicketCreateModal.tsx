@@ -134,11 +134,11 @@ export default function ReceptionTicketCreateModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white dark:bg-zinc-900 w-full max-w-xl rounded-2xl shadow-2xl border border-slate-200 dark:border-zinc-800 overflow-hidden max-h-[92vh] flex flex-col">
+      <div className="bg-white dark:bg-zinc-900 w-full max-w-xl rounded-2xl shadow-2xl border border-[#6cbac6] dark:border-zinc-800 overflow-hidden max-h-[92vh] flex flex-col">
         {/* Üst Bilgi & PMS Senkron Göstergesi */}
-        <div className="bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between gap-3">
+        <div className="bg-[#B7E6EC] text-slate-950 px-4 py-3.5 flex items-center justify-between gap-3">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0f333b]">
               <RefreshCw className="w-3 h-3 animate-spin" style={{ animationDuration: "6s" }} />
               <span>PMS Oda Rack Senkronize</span>
             </div>
@@ -149,7 +149,7 @@ export default function ReceptionTicketCreateModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-full bg-black/10 hover:bg-black/20 text-slate-950 flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -356,7 +356,7 @@ export default function ReceptionTicketCreateModal({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#B7E6EC] hover:bg-[#9bd9e2] disabled:opacity-50 text-slate-950 text-xs font-extrabold shadow-sm cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{isSubmitting ? "Kaydediliyor..." : "Arıza Bildirimini Aç"}</span>

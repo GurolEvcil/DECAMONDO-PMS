@@ -128,10 +128,10 @@ export default function HkTicketCreateModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white dark:bg-zinc-900 w-full max-w-xl rounded-2xl shadow-2xl border border-indigo-200 dark:border-zinc-800 overflow-hidden max-h-[92vh] flex flex-col">
-        <div className="bg-indigo-950 text-white px-4 py-3.5 flex items-center justify-between gap-3">
+      <div className="bg-white dark:bg-zinc-900 w-full max-w-xl rounded-2xl shadow-2xl border border-[#90B780] dark:border-zinc-800 overflow-hidden max-h-[92vh] flex flex-col">
+        <div className="bg-[#90B780] text-slate-950 px-4 py-3.5 flex items-center justify-between gap-3">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#1f3a18]">
               <RefreshCw className="w-3 h-3 animate-spin" style={{ animationDuration: "6s" }} />
               <span>PMS Oda Rack &amp; Housekeeping Senkronize</span>
             </div>
@@ -142,7 +142,7 @@ export default function HkTicketCreateModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-full bg-black/10 hover:bg-black/20 text-slate-950 flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -313,18 +313,18 @@ export default function HkTicketCreateModal({
             </div>
           )}
 
-          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/50 cursor-pointer">
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#90B780]/20 border border-[#90B780] cursor-pointer">
             <input
               type="checkbox"
               checked={markRoomDirtyOnOpen}
               onChange={(e) => setMarkRoomDirtyOnOpen(e.target.checked)}
-              className="mt-0.5 rounded border-indigo-400 text-indigo-600"
+              className="mt-0.5 rounded border-[#6d945e] text-[#1f3a18]"
             />
             <div className="text-xs">
-              <div className="font-extrabold text-indigo-950 dark:text-indigo-200">
+              <div className="font-extrabold text-[#1f3a18]">
                 Görev açıldığında odayı &quot;Kirli / Kontrol Bekliyor&quot; olarak işaretle
               </div>
-              <div className="text-indigo-700 dark:text-indigo-300/80 mt-0.5">
+              <div className="text-[#1f3a18]/80 mt-0.5">
                 Oda Rack ve Housekeeping panosunda anında senkronize görünür.
               </div>
             </div>
@@ -341,7 +341,7 @@ export default function HkTicketCreateModal({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#90B780] hover:bg-[#7da66c] disabled:opacity-50 text-slate-950 text-xs font-extrabold shadow-sm cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{isSubmitting ? "Kaydediliyor..." : "Housekeeping Görevini Aç"}</span>

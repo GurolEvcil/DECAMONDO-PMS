@@ -644,16 +644,16 @@ export function ReservationCardModal({
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
       <div className="reservation-card-modal bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-5xl aspect-[16/9] max-h-[96vh] flex flex-col overflow-hidden resize overflow-auto">
-        <div className="flex items-center justify-between px-4 py-3 bg-slate-900 text-white shrink-0">
+        <div className="flex items-center justify-between px-4 py-3 bg-[#F3E083] text-slate-950 border-b border-[#cfb444] shrink-0">
           <div className="flex items-center gap-2">
-            <CalendarPlus className="w-4 h-4 text-sky-400" />
+            <CalendarPlus className="w-4 h-4 text-[#2e2405]" />
             <h2 className="font-bold text-sm tracking-wide">
               {mode === "CREATE"
                 ? "YENİ REZERVASYON KARTI"
                 : `REZERVASYON KARTI — ${initialData?.resCode}`}
             </h2>
           </div>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+          <button type="button" onClick={onClose} className="text-[#2e2405]/70 hover:text-[#2e2405] cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
