@@ -1212,19 +1212,42 @@ React.useEffect(() => {
     );
   }
 
+  const urlMobileParam =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("mobile")?.toLowerCase()
+      : null;
+  const forceMobileApp = urlMobileParam === "hk" || urlMobileParam === "tech";
+
   if (
-    isMobileFieldViewport &&
     currentUser &&
-    (isFieldTasksMode || currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN")
+    (forceMobileApp ||
+      (isMobileFieldViewport &&
+        (isFieldTasksMode ||
+          currentUserRole === "HOUSEKEEPING" ||
+          currentUserRole === "TECHNICIAN" ||
+          activeModule === "HOUSEKEEPING" ||
+          activeModule === "TEKNIK_SERVIS")))
   ) {
+    const resolvedMobileRole =
+      urlMobileParam === "tech" ||
+      currentUserRole === "TECHNICIAN" ||
+      activeModule === "TEKNIK_SERVIS"
+        ? "TECHNICIAN"
+        : "HOUSEKEEPING";
     return (
       <MobileFieldApp
-        staffName={currentUser.displayName || currentUser.email || currentUserRole}
+        staffName={currentUser.displayName || currentUser.email || resolvedMobileRole}
         staffPhone={currentUser.email || ""}
-        staffRole={currentUserRole === "TECHNICIAN" ? "TECHNICIAN" : "HOUSEKEEPING"}
-        channels={currentUserRole === "TECHNICIAN" ? ["TECH", "HK"] : ["HK", "TECH"]}
+        staffRole={resolvedMobileRole}
+        channels={resolvedMobileRole === "TECHNICIAN" ? ["TECH", "HK"] : ["HK", "TECH"]}
         rooms={rooms}
-        onLogout={() => void handleSignOut()}
+        onLogout={() => {
+          if (forceMobileApp) {
+            window.location.href = "/";
+          } else {
+            void handleSignOut();
+          }
+        }}
       />
     );
   }
