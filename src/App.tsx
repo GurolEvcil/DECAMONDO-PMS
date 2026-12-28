@@ -34,7 +34,6 @@ import {
   MessageSquare,
   Save,
   History,
-  BarChart3,
   Users,
   Lock,
   UserCog,
@@ -45,7 +44,6 @@ import {
  } from "lucide-react";
 import AiAssistantModal from "./components/AiAssistantModal";
 import RoomStatusHistoryPanel from "./components/RoomStatusHistoryPanel";
-import OccupancyReport from "./components/OccupancyReport";
 import DashboardModule, {
   type ExchangeRatesMap
 } from "./components/DashboardModule";
@@ -122,7 +120,6 @@ export type MainModule =
   | "DUE_OUTS"
   | "CHECKED_OUT"
   | "ROOM_CHANGE"
-  | "OCCUPANCY_REPORT"
   | "END_OF_DAY"
   | "SETTINGS"
   | "SHIFT_HANDOVER"
@@ -1308,7 +1305,7 @@ React.useEffect(() => {
       )}
 
       {/* ÜST GEZİNTİ ÇUBUĞU — TEK BİRLEŞİK SÜRÜKLE-BIRAK ÇUBUĞU */}
-      {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={handleModuleChange} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<header className="pms-header-pattern text-white border-b border-amber-300/25 px-4 lg:px-6 py-3 no-print transition-colors">
+      {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={handleModuleChange} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<header className="pms-futuristic-header text-slate-100 px-4 lg:px-6 py-3 no-print transition-colors">
       {currentUserRole === 'HOUSEKEEPING' && (
         <style>{`@media (max-width: 767px) { .hkMobileCleanHeader ~ * .overflow-x-auto .hkMobileCleanHeader ~ * .pms-desktop-only, .hkMobileCleanHeader ~ * [data-desktop-only='true'] { display: none !important; } .hkMobileCleanHeader ~ * { max-width: 100vw !important; overflow-x: hidden !important; padding-bottom: 5.25rem !important; } }`}</style>
       )}
@@ -1330,19 +1327,19 @@ React.useEffect(() => {
         <div className="w-full max-w-none mx-auto flex flex-col gap-3">
           {/* Üst Satır: Marka ve Sistem Bilgileri */}
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+            <div className="flex items-center gap-4">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-[var(--pms-radius)] bg-slate-950/60 border border-amber-300/40 flex items-center justify-center">
-                  <BedDouble className="w-4 h-4 text-amber-300" />
+                <div className="w-8 h-8 rounded-[var(--pms-radius)] bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center">
+                  <BedDouble className="w-4 h-4 text-cyan-300" />
                 </div>
-                <span className="font-extrabold text-base tracking-tight whitespace-nowrap flex items-center gap-2 text-white"><span>DeCamondo Bosphorus Hotel PMS</span><img src="/decamondo-logo.png" alt="DeCamondo Logo" className="h-7 w-auto object-contain bg-white rounded px-1.5 py-0.5 shrink-0 shadow-xs" /></span>
+                <span className="font-extrabold text-base tracking-tight whitespace-nowrap flex items-center gap-2 text-slate-100"><span>DeCamondo Bosphorus Hotel PMS</span><img src="/decamondo-logo.png" alt="DeCamondo Logo" className="h-7 w-auto object-contain bg-white rounded px-1.5 py-0.5 shrink-0 shadow-xs" /></span>
               </div>
-              <span className="text-amber-200/50 hidden sm:inline">|</span>
-              <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-100 font-semibold">
-                <Calendar className="w-3.5 h-3.5 text-amber-300" />
+              <span className="text-cyan-400/30 hidden sm:inline">|</span>
+              <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-300 font-semibold">
+                <Calendar className="w-3.5 h-3.5 text-cyan-300" />
                 <span>{formatTrDate(systemToday)}</span>
-                <span className="text-amber-200/60">·</span>
-                <span className="font-mono text-slate-100">20 Oda / 4 Kat</span>
+                <span className="text-slate-500">·</span>
+                <span className="font-mono text-cyan-200/80">20 Oda / 4 Kat</span>
               </div>
               {(currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN") ? (<FieldDepartmentShell role={currentUserRole} activeModule={activeModule} setActiveModule={handleModuleChange} systemToday={systemToday} formatTrDate={formatTrDate} isPrimaryAdmin={isPrimaryAdmin} onSwitchRole={(r: any) => { setCurrentUserRole(r); if (r === "HOUSEKEEPING") setActiveModule("HOUSEKEEPING"); if (r === "TECHNICIAN") setActiveModule("TEKNIK_SERVIS"); }} onLogout={() => void signOut(auth)} techPushStatus={techPushStatus} onEnableTechPush={() => void registerTechPushSubscription()} openTechCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.teknik || "").trim() || (Array.isArray(r.teknikNotes) && r.teknikNotes.some((n: any) => !n?.solved)))).length} dirtyRoomCount={rooms.filter((r) => r.hkStatus === "DIRTY").length} openRequestCount={Object.values(roomRequests || {}).filter((r: any) => r && (String(r.hk || "").trim() || String(r.teknik || "").trim())).length} />) : (<><button
                 type="button"
@@ -1404,7 +1401,7 @@ React.useEffect(() => {
             };
             const visibleCols = allCols.filter((c) => c.key !== "col6" || isPrimaryAdmin || filterColItems("col6").length > 0);
             return (
-          <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 ${visibleCols.length === 6 ? "lg:grid-cols-6" : "lg:grid-cols-5"} rounded-[var(--pms-radius)] border border-black overflow-hidden bg-black`}>
+          <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 ${visibleCols.length === 6 ? "lg:grid-cols-6" : "lg:grid-cols-5"} rounded-[var(--pms-radius)] border border-cyan-500/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] overflow-hidden bg-[#060b16]`}>
             {visibleCols.map((colMeta, cIdx, arr) => {
               const colItems = filterColItems(colMeta.key);
               return (
@@ -1413,7 +1410,7 @@ React.useEffect(() => {
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={() => handleDropOnColumn(colMeta.key)}
                   className={`flex flex-col gap-1.5 p-2 ${colMeta.bg} ${
-                    cIdx < arr.length - 1 ? "border-b lg:border-b-0 border-r border-black" : ""
+                    cIdx < arr.length - 1 ? "border-b lg:border-b-0 border-r border-cyan-500/15" : ""
                   } min-h-[60px] transition-all`}
                 >
                   {colItems.map((itemId) => {
@@ -1425,7 +1422,6 @@ React.useEffect(() => {
                       "DUE_OUTS",
                       "CHECKED_OUT",
                       "ROOM_CHANGE",
-                      "OCCUPANCY_REPORT",
                       "END_OF_DAY",
                       "SETTINGS",
                       "SHIFT_HANDOVER",
@@ -1468,7 +1464,6 @@ React.useEffect(() => {
                         DUE_OUTS: { label: "DUE OUTS", icon: <LogOut className="w-3.5 h-3.5" />, count: moduleCounts.dueOutsPending },
                         CHECKED_OUT: { label: "CHECKED OUT", icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />, count: reservations.filter((r) => r.lifecycle === "CHECKED_OUT").length },
                         ROOM_CHANGE: { label: "ODA & TAKVİM", icon: <CalendarDays className="w-3.5 h-3.5 text-sky-400" /> },
-                        OCCUPANCY_REPORT: { label: "OCCUPANCY REPORT", icon: <BarChart3 className="w-3.5 h-3.5" /> },
                         END_OF_DAY: { label: "END OF DAY", icon: <Moon className="w-3.5 h-3.5" /> },
                         SETTINGS: { label: "AYARLAR (SETTINGS)", icon: <UserCog className="w-3.5 h-3.5 text-amber-300" /> },
                         SHIFT_HANDOVER: { label: "SHIFT HANDOVER", icon: <ClipboardList className="w-3.5 h-3.5 text-indigo-400" /> },
@@ -1714,17 +1709,6 @@ React.useEffect(() => {
 
         <ReservationTableView ctx={ctx} />
         <InhouseRackView ctx={ctx} />
-        {/* ================================================================ */}
-        {/* MODÜL 5: OCCUPANCY REPORT (AYLIK DOLULUK, GELİR & ADR ÖZETİ)     */}
-        {/* ================================================================ */}
-        {activeModule === "OCCUPANCY_REPORT" && (
-          <OccupancyReport
-            reservations={resolvedReservations}
-            rooms={rooms}
-            categories={categories}
-            systemToday={systemToday}
-          />
-        )}
 
         {activeModule === "RAPORLAR" && (
           <ReportsModule
