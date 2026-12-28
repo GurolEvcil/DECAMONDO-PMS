@@ -57,9 +57,7 @@ export function MobileRoomStatusSheet({
       await updateDoc(doc(db, "rooms", room.roomNumber), {
         isDirty,
         physicalStatus,
-        statusNote: reason.trim() || null,
-        statusUpdatedBy: actorName,
-        statusUpdatedDept: sourceDept,
+        physicalStatusReason: reason.trim(),
         updatedAt: serverTimestamp(),
       });
 
@@ -239,7 +237,7 @@ export function MobileCrossTicketSheet({
       const sourceDept = normalizeDepartment(actorRole);
       const colName = targetType === "TECH" ? "tickets" : "hk_tickets";
       const prefix = targetType === "TECH" ? "TECH" : "HK";
-      const code = `#${prefix}-${String(Date.now()).slice(-4)}`;
+      const code = `${prefix}-${String(Date.now()).slice(-4)}`;
       const id = `${prefix.toLowerCase()}_${Date.now()}`;
       const desc = `${category}${note.trim() ? `: ${note.trim()}` : ""}`;
 
@@ -260,9 +258,7 @@ export function MobileCrossTicketSheet({
       if (closeToSales) {
         await updateDoc(doc(db, "rooms", roomNumber), {
           physicalStatus: "OUT_OF_ORDER",
-          statusNote: desc,
-          statusUpdatedBy: actorName,
-          statusUpdatedDept: sourceDept,
+          physicalStatusReason: desc,
           updatedAt: serverTimestamp(),
         });
       }

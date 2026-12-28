@@ -52,9 +52,7 @@ export default function RoomStatusQuickSheet({
       await updateDoc(doc(db, "rooms", roomNumber), {
         isDirty,
         physicalStatus,
-        statusNote: reason.trim() || null,
-        statusUpdatedBy: actorName,
-        statusUpdatedDept: sourceDept,
+        physicalStatusReason: reason.trim(),
         updatedAt: serverTimestamp(),
       });
 

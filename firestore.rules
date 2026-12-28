@@ -607,7 +607,8 @@ service cloud.firestore {
 
     function isValidRoomSubscriberStatusSync(data) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-               'physicalStatus', 'physicalStatusReason', 'isDirty', 'updatedAt'
+               'physicalStatus', 'physicalStatusReason', 'isDirty', 'updatedAt',
+               'statusNote', 'statusUpdatedBy', 'statusUpdatedDept'
              ]) &&
              (!('physicalStatus' in data) || isValidStr(data.physicalStatus, 1, 40)) &&
              (!('physicalStatusReason' in data) || isValidStr(data.physicalStatusReason, 0, 500)) &&
