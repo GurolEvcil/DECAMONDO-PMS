@@ -39,11 +39,14 @@ rules_version = '2';
 //   - createdByName: string (required, immutable, 1..100 chars)
 //   - createdAt: string (required, immutable, 1..50 chars)
 //   - updatedAt: string (required, 1..50 chars)
+//   - expiresAt: string or null (optional, <= 50 chars)
 //   - resolvedAt: string or null (optional, <= 50 chars)
 //   - resolvedByName: string or null (optional, <= 100 chars)
 //   - lastMessageText: string (required, 0..2000 chars)
 //   - lastMessageAt: string (required, 1..50 chars)
 //   - lastMessageSenderRole: string (required, valid TicketSenderRole)
+//   - lastActorUid: string or null (optional, <= 128 chars)
+//   - lastActorClientId: string or null (optional, <= 128 chars)
 //   - serverUpdatedAt: timestamp (optional)
 //
 // Subcollection: tickets/{ticketId}/messages & hk_tickets/{ticketId}/messages
@@ -77,11 +80,14 @@ rules_version = '2';
 //   - createdByName: string (required, immutable, 1..100 chars)
 //   - createdAt: string (required, immutable, 1..50 chars)
 //   - updatedAt: string (required, 1..50 chars)
+//   - expiresAt: string or null (optional, <= 50 chars)
 //   - resolvedAt: string or null (optional, <= 50 chars)
 //   - resolvedByName: string or null (optional, <= 100 chars)
 //   - lastMessageText: string (required, 0..2000 chars)
 //   - lastMessageAt: string (required, 1..50 chars)
 //   - lastMessageSenderRole: string (required, valid TicketSenderRole)
+//   - lastActorUid: string or null (optional, <= 128 chars)
+//   - lastActorClientId: string or null (optional, <= 128 chars)
 //   - serverUpdatedAt: timestamp (optional)
 //
 // Collection: rooms
@@ -92,6 +98,195 @@ rules_version = '2';
 //   - isDirty: bool (optional)
 //   - updatedAt: timestamp (optional)
 //   [Other PMS room fields managed by authenticated staff]
+//
+// ---------------------------------------------------------------
+// KASA (Cashiering & Folio Management) Collections
+// ---------------------------------------------------------------
+//
+// Collection: business_dates
+// Document ID: YYYY-MM-DD (dateId)
+// Fields:
+//   - date: string (required, immutable, == dateId, YYYY-MM-DD)
+//   - status: string (required, enum: OPEN, AUDITING, CLOSED)
+//   - opened_at: string (required, immutable, 1..50 chars)
+//   - closed_at: string or null (required, <= 50 chars)
+//   - audit_run_by: string or null (required, <= 128 chars)
+//   - opening_ledger_totals: map { guest, city, deposit, house, total } (required)
+//   - closing_ledger_totals: map or null (required)
+//   - trial_balance_diff: number (required)
+//   - _serverAt: timestamp (optional)
+//
+// Collection: fx_rates
+// Document ID: {YYYY-MM-DD}_{CURRENCY} (rateId)
+// Fields:
+//   - business_date: string (required, YYYY-MM-DD)
+//   - currency_code: string (required, enum: TRY, EUR, USD, GBP)
+//   - buy_rate: number (required, > 0)
+//   - sell_rate: number (required, > 0)
+//   - cb_rate: number (required, > 0)
+//   - source: string (required, enum: TCMB, CANLI_PIYASA, ECB, MANUAL)
+//   - updated_by: string (required, == request.auth.uid, 1..128 chars)
+//   - updated_at: string (required, 1..50 chars)
+//
+// Collection: departments_and_codes
+// Document ID: CODE (codeId)
+// Fields:
+//   - code: string (required, == codeId, 1..64 chars)
+//   - name: string (required, 1..150 chars)
+//   - category: string (required, enum: REVENUE, PAYMENT, TAX, ALLOWANCE, PAID_OUT, FX)
+//   - vat_rate: number (required, 0..1)
+//   - acc_tax_rate: number (required, 0..1)
+//   - accounting_account_code: string (required, 1..32 chars)
+//   - default_window_no: int (required, in [1, 2, 3, 4])
+//   - is_active: bool (required)
+//
+// Collection: cashier_shifts
+// Document ID: shift_id (shiftId)
+// Fields:
+//   - shift_id: string (required, immutable, == shiftId, 1..128 chars)
+//   - cashier_id: string (required, immutable, == request.auth.uid on create, 1..128 chars)
+//   - cashier_name: string (required, 0..150 chars)
+//   - business_date: string (required, immutable, YYYY-MM-DD)
+//   - status: string (required, enum: OPEN, CLOSED, VERIFIED)
+//   - opening_float_by_currency: map { TRY, EUR, USD, GBP >= 0 } (required, immutable)
+//   - opened_at: string (required, immutable, 1..50 chars)
+//   - closed_at: string or null (required, <= 50 chars)
+//   - drop_envelope_no: string or null (required, <= 64 chars)
+//   - verified_by: string or null (required, <= 128 chars)
+//   - verified_at: string or null (required, <= 50 chars)
+//
+// Collection: cashier_active_shifts
+// Document ID: cashier_id (cashierId)
+// Fields:
+//   - shift_id: string (required, 1..128 chars)
+//   - cashier_id: string (required, == cashierId, 1..128 chars)
+//   - business_date: string (required, YYYY-MM-DD)
+//   - opened_at: string (required, 1..50 chars)
+//
+// Collection: folios
+// Document ID: folio_id (folioId)
+// Fields:
+//   - folio_id: string (required, immutable, == folioId, 1..128 chars)
+//   - folio_type: string (required, immutable, enum: GUEST, CITY, DEPOSIT, HOUSE)
+//   - reservation_id: string or null (required, <= 128 chars)
+//   - room_number: string or null (required, <= 20 chars)
+//   - profile_id: string or null (required, <= 128 chars)
+//   - title: string (required, 0..200 chars)
+//   - routing_rules: list (required, <= 50 items)
+//   - status: string (required, enum: OPEN, SETTLED, LOCKED)
+//   - created_at: string (required, immutable, 1..50 chars)
+//   - updated_at: string (required, 1..50 chars)
+//
+// Subcollection: folios/{folioId}/windows/{windowNo}
+// Document ID: "1" | "2" | "3" | "4"
+// Fields:
+//   - window_no: int (required, in [1, 2, 3, 4], matches windowNo)
+//   - label: string (required, 0..120 chars)
+//   - payer_type: string (required, enum: GUEST, AGENCY, COMPANY, OTA_VIRTUAL, HOUSE)
+//   - payer_entity_id: string or null (required, <= 128 chars)
+//   - payer_name: string (required, 0..200 chars)
+//   - status: string (required, enum: OPEN, SETTLED, LOCKED)
+//
+// Collection: ledger_entries (STRICT APPEND-ONLY)
+// Document ID: idempotency_key (entryId)
+// Fields:
+//   - entry_id, idempotency_key: string (required, == entryId, 1..128 chars)
+//   - business_date: string (required, YYYY-MM-DD)
+//   - folio_id: string (required, 1..128 chars)
+//   - folio_type: string (required, enum: GUEST, CITY, DEPOSIT, HOUSE)
+//   - window_no: int (required, in [1, 2, 3, 4])
+//   - shift_id: string or null (required, <= 128 chars)
+//   - entry_type: string (required, enum: CHARGE, PAYMENT, VOID, CORRECTION, ALLOWANCE, REFUND, PAID_OUT, TRANSFER)
+//   - code: string (required, 1..64 chars)
+//   - description: string (required, 0..1000 chars)
+//   - currency: string (required, enum: TRY, EUR, USD, GBP)
+//   - amount, base_amount, fx_diff_amount: number (required)
+//   - fx_rate: number (required, > 0)
+//   - tax_breakdown: map { net_amount, vat_rate, vat_amount, accommodation_tax_rate, accommodation_tax_amount, gross_amount } (required)
+//   - payment_channel: string (required, enum: NONE, CASH, POS_TERMINAL, VIRTUAL_POS, BANK, CITY_LEDGER)
+//   - pos_terminal_id: string or null (required, <= 64 chars)
+//   - card_masked: string or null (required, masked "**** **** **** 1234")
+//   - doc_no: string or null (required, <= 128 chars)
+//   - reason_code: string or null (required, <= 64 chars)
+//   - ref_entry_id: string or null (required, <= 128 chars)
+//   - created_by: string (required, == request.auth.uid, 1..128 chars)
+//   - approved_by: string or null (required, <= 128 chars)
+//   - created_at: string (required, 1..50 chars)
+//   [PCI-DSS: Forbidden keys cvv/cvc/cvv2/cvc2/pan/cardNumber/card_number/securityCode/security_code/trackData/track_data/pin rejected]
+//
+// Collection: cash_movements (STRICT APPEND-ONLY)
+// Document ID: idempotency_key (movementId)
+// Fields:
+//   - movement_id, idempotency_key: string (required, == movementId, 1..128 chars)
+//   - shift_id: string (required, 1..128 chars)
+//   - business_date: string (required, YYYY-MM-DD)
+//   - type: string (required, enum: FLOAT_IN, FX_BUY, FX_SELL, EXPENSE, HANDOVER_OUT, GENERAL_CASHIER_IN)
+//   - currency: string (required, enum: TRY, EUR, USD, GBP)
+//   - amount: number (required, >= 0)
+//   - counter_currency: string or null (required, valid KasaCurrency if non-null)
+//   - counter_amount: number or null (required, >= 0 if non-null)
+//   - fx_rate: number or null (required, > 0 if non-null)
+//   - doc_no: string or null (required, <= 128 chars)
+//   - description: string (required, 0..500 chars)
+//   - approved_by: string or null (required, <= 128 chars)
+//   - created_by: string (required, == request.auth.uid, 1..128 chars)
+//   - created_at: string (required, 1..50 chars)
+//
+// Collection: shift_reconciliations (STRICT APPEND-ONLY)
+// Document ID: recon_id (reconId)
+// Supports both KASA ShiftReconciliation and legacy ShiftReconciliationRecord:
+//   KASA fields: recon_id, shift_id, business_date, channel_type, channel_id,
+//                currency, denomination_breakdown, expected_amount, counted_amount,
+//                variance_amount, variance_type, variance_reason, approver_id,
+//                created_by (== request.auth.uid), created_at
+//   Legacy fields: id (== reconId), businessDate, shiftName, operator,
+//                  expectedTry, countedTry, expectedEur, countedEur,
+//                  expectedUsd, countedUsd, varianceNote, savedAt,
+//                  createdAtMs, ownerId (== request.auth.uid), createdAt (optional timestamp)
+//
+// Collection: invoices
+// Document ID: invoice_id (invoiceId)
+// Fields:
+//   - invoice_id: string (required, == invoiceId, 1..128 chars)
+//   - invoice_no: string (required, 1..64 chars)
+//   - invoice_type: string (required, enum: E_FATURA, E_ARSIV, OKC)
+//   - folio_id: string (required, 1..128 chars)
+//   - window_no: int (required, in [1, 2, 3, 4])
+//   - tax_id_or_tckn: string (required, 0..32 chars)
+//   - title: string (required, 0..250 chars)
+//   - entry_ids: list (required, 1..500 items)
+//   - subtotal, vat_total, acc_tax_total, grand_total: number (required)
+//   - status: string (required, enum: DRAFT, ISSUED, CANCELLED; create == ISSUED, update -> CANCELLED)
+//   - ref_invoice_id: string or null (required, <= 128 chars)
+//   - cancel_reason: string or null (required, <= 500 chars; non-empty on cancel)
+//   - issued_by: string (required, == request.auth.uid on create, 1..128 chars)
+//   - issued_at: string (required, 1..50 chars)
+//
+// Collection: invoice_entry_links
+// Document ID: entry_id (entryId)
+// Fields:
+//   - entry_id: string (required, == entryId, 1..128 chars)
+//   - invoice_id: string (required, 1..128 chars)
+//   - status: string (required, enum: LOCKED, RELEASED_BY_CANCEL)
+//   - updated_at: string (required, 1..50 chars)
+//
+// Collection: kasa_audit_logs (STRICT APPEND-ONLY)
+// Document ID: log_id (logId)
+// Fields:
+//   - log_id: string (required, == logId, 1..128 chars)
+//   - business_date: string (required, YYYY-MM-DD)
+//   - action_type: string (required, valid KasaAuditActionType)
+//   - entity_type: string (required, 1..64 chars)
+//   - entity_id: string (required, 1..128 chars)
+//   - actor_uid: string (required, == request.auth.uid, 1..128 chars)
+//   - actor_email: string (required, 0..254 chars)
+//   - actor_role: string (required, valid KasaRole)
+//   - approver_uid: string or null (required, <= 128 chars)
+//   - device_info: string (required, 0..250 chars)
+//   - before_snapshot: map or null (required, <= 40 keys)
+//   - after_snapshot: map or null (required, <= 40 keys)
+//   - reason: string or null (required, <= 1000 chars)
+//   - created_at: string (required, 1..50 chars)
 //
 // ===============================================================
 
@@ -136,8 +331,81 @@ service cloud.firestore {
       return status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'];
     }
 
+    // KASA Helpers
+    function isValidKasaCurrency(cur) {
+      return cur in ['TRY', 'EUR', 'USD', 'GBP'];
+    }
+
+    function isValidKasaDate(dateStr) {
+      return dateStr is string && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidFolioType(ft) {
+      return ft in ['GUEST', 'CITY', 'DEPOSIT', 'HOUSE'];
+    }
+
+    function isValidFolioStatus(st) {
+      return st in ['OPEN', 'SETTLED', 'LOCKED'];
+    }
+
+    function isValidWindowNo(n) {
+      return n is int && n in [1, 2, 3, 4];
+    }
+
+    function isValidKasaRole(role) {
+      return role in ['RECEPTIONIST', 'SUPERVISOR', 'NIGHT_AUDITOR', 'GENERAL_CASHIER', 'ADMIN_GM'];
+    }
+
+    function isValidCurrencyAmountMap(m) {
+      return m is map &&
+             m.keys().hasAll(['TRY', 'EUR', 'USD', 'GBP']) &&
+             m.keys().hasOnly(['TRY', 'EUR', 'USD', 'GBP']) &&
+             m.TRY is number && m.TRY >= 0 &&
+             m.EUR is number && m.EUR >= 0 &&
+             m.USD is number && m.USD >= 0 &&
+             m.GBP is number && m.GBP >= 0;
+    }
+
+    function isValidLedgerTotalsSnapshot(m) {
+      return m is map &&
+             m.keys().hasAll(['guest', 'city', 'deposit', 'house', 'total']) &&
+             m.keys().hasOnly(['guest', 'city', 'deposit', 'house', 'total']) &&
+             m.guest is number &&
+             m.city is number &&
+             m.deposit is number &&
+             m.house is number &&
+             m.total is number;
+    }
+
+    function isValidTaxBreakdown(m) {
+      return m is map &&
+             m.keys().hasAll([
+               'net_amount', 'vat_rate', 'vat_amount',
+               'accommodation_tax_rate', 'accommodation_tax_amount', 'gross_amount'
+             ]) &&
+             m.keys().hasOnly([
+               'net_amount', 'vat_rate', 'vat_amount',
+               'accommodation_tax_rate', 'accommodation_tax_amount', 'gross_amount'
+             ]) &&
+             m.net_amount is number &&
+             m.vat_rate is number && m.vat_rate >= 0 && m.vat_rate <= 1 &&
+             m.vat_amount is number &&
+             m.accommodation_tax_rate is number &&
+             m.accommodation_tax_rate >= 0 && m.accommodation_tax_rate <= 1 &&
+             m.accommodation_tax_amount is number &&
+             m.gross_amount is number &&
+             math.abs((m.net_amount + m.vat_amount + m.accommodation_tax_amount) - m.gross_amount) <= 0.05;
+    }
+
+    function hasNoPciSecrets(data) {
+      return !data.keys().hasAny([
+        'cvv', 'cvc', 'cvv2', 'cvc2', 'pan', 'cardNumber', 'card_number',
+        'securityCode', 'security_code', 'trackData', 'track_data', 'pin'
+      ]);
+    }
+
     // ===============================================================
-    // Domain Validators
+    // Domain Validators — Existing Messaging & Rooms
     // ===============================================================
 
     function isValidPhoneSubscription(data) {
@@ -158,6 +426,7 @@ service cloud.firestore {
              data.channels is list &&
              data.channels.size() >= 1 &&
              data.channels.size() <= 5 &&
+             data.channels.hasOnly(['TECH', 'HK']) &&
              data.active is bool &&
              isValidStr(data.createdAt, 1, 50) &&
              isValidStr(data.updatedAt, 1, 50) &&
@@ -171,9 +440,10 @@ service cloud.firestore {
                'priority', 'slaMinutes', 'slaDeadlineAt', 'status',
                'description', 'assignedTechnician', 'pmsRoomRefId',
                'pmsRoomStatus', 'setRoomOutOfService', 'createdByRole',
-               'createdByName', 'createdAt', 'updatedAt', 'resolvedAt',
-               'resolvedByName', 'lastMessageText', 'lastMessageAt',
-               'lastMessageSenderRole', 'serverUpdatedAt'
+               'createdByName', 'createdAt', 'updatedAt', 'expiresAt',
+               'resolvedAt', 'resolvedByName', 'lastMessageText',
+               'lastMessageAt', 'lastMessageSenderRole',
+               'lastActorUid', 'lastActorClientId', 'serverUpdatedAt'
              ]) &&
              hasRequiredFields([
                'ticketCode', 'roomNumber', 'occupancyLabel', 'category',
@@ -202,11 +472,14 @@ service cloud.firestore {
              isValidStr(data.createdByName, 1, 100) &&
              isValidStr(data.createdAt, 1, 50) &&
              isValidStr(data.updatedAt, 1, 50) &&
+             isValidOptionalNullableStr(data, 'expiresAt', 50) &&
              isValidOptionalNullableStr(data, 'resolvedAt', 50) &&
              isValidOptionalNullableStr(data, 'resolvedByName', 100) &&
              isValidStr(data.lastMessageText, 0, 2000) &&
              isValidStr(data.lastMessageAt, 1, 50) &&
              isValidSenderRole(data.lastMessageSenderRole) &&
+             isValidOptionalNullableStr(data, 'lastActorUid', 128) &&
+             isValidOptionalNullableStr(data, 'lastActorClientId', 128) &&
              (!('serverUpdatedAt' in data) || data.serverUpdatedAt is timestamp);
     }
 
@@ -216,9 +489,10 @@ service cloud.firestore {
                'priority', 'slaMinutes', 'slaDeadlineAt', 'status',
                'description', 'assignedHousekeeper', 'pmsRoomRefId',
                'pmsRoomDirty', 'markRoomDirtyOnOpen', 'createdByRole',
-               'createdByName', 'createdAt', 'updatedAt', 'resolvedAt',
-               'resolvedByName', 'lastMessageText', 'lastMessageAt',
-               'lastMessageSenderRole', 'serverUpdatedAt'
+               'createdByName', 'createdAt', 'updatedAt', 'expiresAt',
+               'resolvedAt', 'resolvedByName', 'lastMessageText',
+               'lastMessageAt', 'lastMessageSenderRole',
+               'lastActorUid', 'lastActorClientId', 'serverUpdatedAt'
              ]) &&
              hasRequiredFields([
                'ticketCode', 'roomNumber', 'occupancyLabel', 'category',
@@ -250,11 +524,14 @@ service cloud.firestore {
              isValidStr(data.createdByName, 1, 100) &&
              isValidStr(data.createdAt, 1, 50) &&
              isValidStr(data.updatedAt, 1, 50) &&
+             isValidOptionalNullableStr(data, 'expiresAt', 50) &&
              isValidOptionalNullableStr(data, 'resolvedAt', 50) &&
              isValidOptionalNullableStr(data, 'resolvedByName', 100) &&
              isValidStr(data.lastMessageText, 0, 2000) &&
              isValidStr(data.lastMessageAt, 1, 50) &&
              isValidSenderRole(data.lastMessageSenderRole) &&
+             isValidOptionalNullableStr(data, 'lastActorUid', 128) &&
+             isValidOptionalNullableStr(data, 'lastActorClientId', 128) &&
              (!('serverUpdatedAt' in data) || data.serverUpdatedAt is timestamp);
     }
 
@@ -287,7 +564,425 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // Collection Rules
+    // Domain Validators — KASA (Cashiering & Folio Management)
+    // ===============================================================
+
+    function isValidBusinessDate(data, dateId) {
+      return hasOnlyAllowedFields([
+               'date', 'status', 'opened_at', 'closed_at', 'audit_run_by',
+               'opening_ledger_totals', 'closing_ledger_totals',
+               'trial_balance_diff', '_serverAt'
+             ]) &&
+             hasRequiredFields([
+               'date', 'status', 'opened_at', 'closed_at', 'audit_run_by',
+               'opening_ledger_totals', 'closing_ledger_totals',
+               'trial_balance_diff'
+             ]) &&
+             data.date == dateId &&
+             isValidKasaDate(data.date) &&
+             data.status in ['OPEN', 'AUDITING', 'CLOSED'] &&
+             isValidStr(data.opened_at, 1, 50) &&
+             isValidOptionalNullableStr(data, 'closed_at', 50) &&
+             isValidOptionalNullableStr(data, 'audit_run_by', 128) &&
+             isValidLedgerTotalsSnapshot(data.opening_ledger_totals) &&
+             (data.closing_ledger_totals == null ||
+              isValidLedgerTotalsSnapshot(data.closing_ledger_totals)) &&
+             data.trial_balance_diff is number &&
+             (!('_serverAt' in data) || data._serverAt is timestamp);
+    }
+
+    function isValidFxRate(data, rateId) {
+      return hasOnlyAllowedFields([
+               'business_date', 'currency_code', 'buy_rate', 'sell_rate',
+               'cb_rate', 'source', 'updated_by', 'updated_at'
+             ]) &&
+             hasRequiredFields([
+               'business_date', 'currency_code', 'buy_rate', 'sell_rate',
+               'cb_rate', 'source', 'updated_by', 'updated_at'
+             ]) &&
+             isValidKasaDate(data.business_date) &&
+             isValidKasaCurrency(data.currency_code) &&
+             rateId == data.business_date + '_' + data.currency_code &&
+             data.buy_rate is number && data.buy_rate > 0 &&
+             data.sell_rate is number && data.sell_rate > 0 &&
+             data.cb_rate is number && data.cb_rate > 0 &&
+             data.sell_rate >= data.buy_rate &&
+             (data.currency_code != 'TRY' ||
+              (data.buy_rate == 1 && data.sell_rate == 1 && data.cb_rate == 1)) &&
+             data.source in ['TCMB', 'CANLI_PIYASA', 'ECB', 'MANUAL'] &&
+             isValidStr(data.updated_by, 1, 128) &&
+             data.updated_by == request.auth.uid &&
+             isValidStr(data.updated_at, 1, 50);
+    }
+
+    function isValidDepartmentCode(data, codeId) {
+      return hasOnlyAllowedFields([
+               'code', 'name', 'category', 'vat_rate', 'acc_tax_rate',
+               'accounting_account_code', 'default_window_no', 'is_active'
+             ]) &&
+             hasRequiredFields([
+               'code', 'name', 'category', 'vat_rate', 'acc_tax_rate',
+               'accounting_account_code', 'default_window_no', 'is_active'
+             ]) &&
+             data.code == codeId &&
+             isValidStr(data.code, 1, 64) &&
+             isValidStr(data.name, 1, 150) &&
+             data.category in ['REVENUE', 'PAYMENT', 'TAX', 'ALLOWANCE', 'PAID_OUT', 'FX'] &&
+             data.vat_rate is number && data.vat_rate >= 0 && data.vat_rate <= 1 &&
+             data.acc_tax_rate is number && data.acc_tax_rate >= 0 && data.acc_tax_rate <= 1 &&
+             isValidStr(data.accounting_account_code, 1, 32) &&
+             isValidWindowNo(data.default_window_no) &&
+             data.is_active is bool;
+    }
+
+    function isValidCashierShift(data, shiftId) {
+      return hasOnlyAllowedFields([
+               'shift_id', 'cashier_id', 'cashier_name', 'business_date',
+               'status', 'opening_float_by_currency', 'opened_at',
+               'closed_at', 'drop_envelope_no', 'verified_by', 'verified_at'
+             ]) &&
+             hasRequiredFields([
+               'shift_id', 'cashier_id', 'cashier_name', 'business_date',
+               'status', 'opening_float_by_currency', 'opened_at',
+               'closed_at', 'drop_envelope_no', 'verified_by', 'verified_at'
+             ]) &&
+             data.shift_id == shiftId &&
+             isValidStr(data.shift_id, 1, 128) &&
+             isValidStr(data.cashier_id, 1, 128) &&
+             isValidStr(data.cashier_name, 0, 150) &&
+             isValidKasaDate(data.business_date) &&
+             data.status in ['OPEN', 'CLOSED', 'VERIFIED'] &&
+             isValidCurrencyAmountMap(data.opening_float_by_currency) &&
+             isValidStr(data.opened_at, 1, 50) &&
+             isValidOptionalNullableStr(data, 'closed_at', 50) &&
+             isValidOptionalNullableStr(data, 'drop_envelope_no', 64) &&
+             isValidOptionalNullableStr(data, 'verified_by', 128) &&
+             isValidOptionalNullableStr(data, 'verified_at', 50);
+    }
+
+    function isValidCashierActiveShift(data, cashierId) {
+      return hasOnlyAllowedFields([
+               'shift_id', 'cashier_id', 'business_date', 'opened_at'
+             ]) &&
+             hasRequiredFields([
+               'shift_id', 'cashier_id', 'business_date', 'opened_at'
+             ]) &&
+             isValidStr(data.shift_id, 1, 128) &&
+             data.cashier_id == cashierId &&
+             isValidStr(data.cashier_id, 1, 128) &&
+             isValidKasaDate(data.business_date) &&
+             isValidStr(data.opened_at, 1, 50);
+    }
+
+    function isValidFolio(data, folioId) {
+      return hasOnlyAllowedFields([
+               'folio_id', 'folio_type', 'reservation_id', 'room_number',
+               'profile_id', 'title', 'routing_rules', 'status',
+               'created_at', 'updated_at'
+             ]) &&
+             hasRequiredFields([
+               'folio_id', 'folio_type', 'reservation_id', 'room_number',
+               'profile_id', 'title', 'routing_rules', 'status',
+               'created_at', 'updated_at'
+             ]) &&
+             data.folio_id == folioId &&
+             isValidStr(data.folio_id, 1, 128) &&
+             isValidFolioType(data.folio_type) &&
+             isValidOptionalNullableStr(data, 'reservation_id', 128) &&
+             isValidOptionalNullableStr(data, 'room_number', 20) &&
+             isValidOptionalNullableStr(data, 'profile_id', 128) &&
+             isValidStr(data.title, 0, 200) &&
+             data.routing_rules is list &&
+             data.routing_rules.size() <= 50 &&
+             isValidFolioStatus(data.status) &&
+             isValidStr(data.created_at, 1, 50) &&
+             isValidStr(data.updated_at, 1, 50);
+    }
+
+    function isValidFolioWindow(data, windowNo) {
+      return hasOnlyAllowedFields([
+               'window_no', 'label', 'payer_type',
+               'payer_entity_id', 'payer_name', 'status'
+             ]) &&
+             hasRequiredFields([
+               'window_no', 'label', 'payer_type',
+               'payer_entity_id', 'payer_name', 'status'
+             ]) &&
+             windowNo in ['1', '2', '3', '4'] &&
+             isValidWindowNo(data.window_no) &&
+             string(data.window_no) == windowNo &&
+             isValidStr(data.label, 0, 120) &&
+             data.payer_type in ['GUEST', 'AGENCY', 'COMPANY', 'OTA_VIRTUAL', 'HOUSE'] &&
+             isValidOptionalNullableStr(data, 'payer_entity_id', 128) &&
+             isValidStr(data.payer_name, 0, 200) &&
+             isValidFolioStatus(data.status);
+    }
+
+    function isValidLedgerEntry(data, entryId) {
+      return hasNoPciSecrets(data) &&
+             hasOnlyAllowedFields([
+               'entry_id', 'idempotency_key', 'business_date', 'folio_id',
+               'folio_type', 'window_no', 'shift_id', 'entry_type', 'code',
+               'description', 'currency', 'amount', 'fx_rate', 'base_amount',
+               'fx_diff_amount', 'tax_breakdown', 'payment_channel',
+               'pos_terminal_id', 'card_masked', 'doc_no', 'reason_code',
+               'ref_entry_id', 'created_by', 'approved_by', 'created_at'
+             ]) &&
+             hasRequiredFields([
+               'entry_id', 'idempotency_key', 'business_date', 'folio_id',
+               'folio_type', 'window_no', 'shift_id', 'entry_type', 'code',
+               'description', 'currency', 'amount', 'fx_rate', 'base_amount',
+               'fx_diff_amount', 'tax_breakdown', 'payment_channel',
+               'pos_terminal_id', 'card_masked', 'doc_no', 'reason_code',
+               'ref_entry_id', 'created_by', 'approved_by', 'created_at'
+             ]) &&
+             data.entry_id == entryId &&
+             data.idempotency_key == entryId &&
+             isValidStr(data.entry_id, 1, 128) &&
+             isValidKasaDate(data.business_date) &&
+             isValidStr(data.folio_id, 1, 128) &&
+             isValidFolioType(data.folio_type) &&
+             isValidWindowNo(data.window_no) &&
+             isValidOptionalNullableStr(data, 'shift_id', 128) &&
+             data.entry_type in [
+               'CHARGE', 'PAYMENT', 'VOID', 'CORRECTION',
+               'ALLOWANCE', 'REFUND', 'PAID_OUT', 'TRANSFER'
+             ] &&
+             isValidStr(data.code, 1, 64) &&
+             isValidStr(data.description, 0, 1000) &&
+             isValidKasaCurrency(data.currency) &&
+             data.amount is number &&
+             data.fx_rate is number && data.fx_rate > 0 &&
+             data.base_amount is number &&
+             data.fx_diff_amount is number &&
+             isValidTaxBreakdown(data.tax_breakdown) &&
+             data.payment_channel in [
+               'NONE', 'CASH', 'POS_TERMINAL', 'VIRTUAL_POS', 'BANK', 'CITY_LEDGER'
+             ] &&
+             isValidOptionalNullableStr(data, 'pos_terminal_id', 64) &&
+             (data.card_masked == null ||
+              (data.card_masked is string &&
+               data.card_masked.matches('^\\*{4} \\*{4} \\*{4} [0-9]{4}$'))) &&
+             isValidOptionalNullableStr(data, 'doc_no', 128) &&
+             isValidOptionalNullableStr(data, 'reason_code', 64) &&
+             isValidOptionalNullableStr(data, 'ref_entry_id', 128) &&
+             isValidStr(data.created_by, 1, 128) &&
+             data.created_by == request.auth.uid &&
+             isValidOptionalNullableStr(data, 'approved_by', 128) &&
+             isValidStr(data.created_at, 1, 50);
+    }
+
+    function isValidCashMovement(data, movementId) {
+      return hasNoPciSecrets(data) &&
+             hasOnlyAllowedFields([
+               'movement_id', 'idempotency_key', 'shift_id', 'business_date',
+               'type', 'currency', 'amount', 'counter_currency',
+               'counter_amount', 'fx_rate', 'doc_no', 'description',
+               'approved_by', 'created_by', 'created_at'
+             ]) &&
+             hasRequiredFields([
+               'movement_id', 'idempotency_key', 'shift_id', 'business_date',
+               'type', 'currency', 'amount', 'counter_currency',
+               'counter_amount', 'fx_rate', 'doc_no', 'description',
+               'approved_by', 'created_by', 'created_at'
+             ]) &&
+             data.movement_id == movementId &&
+             data.idempotency_key == movementId &&
+             isValidStr(data.movement_id, 1, 128) &&
+             isValidStr(data.shift_id, 1, 128) &&
+             isValidKasaDate(data.business_date) &&
+             data.type in [
+               'FLOAT_IN', 'FX_BUY', 'FX_SELL', 'EXPENSE',
+               'HANDOVER_OUT', 'GENERAL_CASHIER_IN'
+             ] &&
+             isValidKasaCurrency(data.currency) &&
+             data.amount is number && data.amount >= 0 &&
+             (data.counter_currency == null || isValidKasaCurrency(data.counter_currency)) &&
+             (data.counter_amount == null || (data.counter_amount is number && data.counter_amount >= 0)) &&
+             (data.fx_rate == null || (data.fx_rate is number && data.fx_rate > 0)) &&
+             isValidOptionalNullableStr(data, 'doc_no', 128) &&
+             isValidStr(data.description, 0, 500) &&
+             isValidOptionalNullableStr(data, 'approved_by', 128) &&
+             isValidStr(data.created_by, 1, 128) &&
+             data.created_by == request.auth.uid &&
+             isValidStr(data.created_at, 1, 50);
+    }
+
+    function isValidShiftReconciliation(data, reconId) {
+      return hasNoPciSecrets(data) &&
+             hasOnlyAllowedFields([
+               'recon_id', 'shift_id', 'business_date', 'channel_type',
+               'channel_id', 'currency', 'denomination_breakdown',
+               'expected_amount', 'counted_amount', 'variance_amount',
+               'variance_type', 'variance_reason', 'approver_id',
+               'created_by', 'created_at'
+             ]) &&
+             hasRequiredFields([
+               'recon_id', 'shift_id', 'business_date', 'channel_type',
+               'channel_id', 'currency', 'denomination_breakdown',
+               'expected_amount', 'counted_amount', 'variance_amount',
+               'variance_type', 'variance_reason', 'approver_id',
+               'created_by', 'created_at'
+             ]) &&
+             data.recon_id == reconId &&
+             isValidStr(data.recon_id, 1, 128) &&
+             isValidStr(data.shift_id, 1, 128) &&
+             isValidKasaDate(data.business_date) &&
+             data.channel_type in ['CASH', 'POS_TERMINAL', 'VIRTUAL_POS', 'BANK'] &&
+             isValidStr(data.channel_id, 1, 64) &&
+             isValidKasaCurrency(data.currency) &&
+             (data.denomination_breakdown == null ||
+              (data.denomination_breakdown is map && data.denomination_breakdown.size() <= 30)) &&
+             data.expected_amount is number &&
+             data.counted_amount is number &&
+             data.variance_amount is number &&
+             math.abs((data.counted_amount - data.expected_amount) - data.variance_amount) <= 0.05 &&
+             data.variance_type in ['BALANCED', 'CASH_OVERAGE', 'CASH_SHORTAGE'] &&
+             isValidOptionalNullableStr(data, 'variance_reason', 500) &&
+             isValidOptionalNullableStr(data, 'approver_id', 128) &&
+             ((data.variance_type == 'BALANCED' && math.abs(data.variance_amount) <= 0.05) ||
+              (data.variance_type != 'BALANCED' &&
+               data.variance_reason is string && data.variance_reason.size() >= 1 &&
+               data.approver_id is string && data.approver_id.size() >= 1 &&
+               ((data.variance_type == 'CASH_OVERAGE' && data.variance_amount > 0) ||
+                (data.variance_type == 'CASH_SHORTAGE' && data.variance_amount < 0)))) &&
+             isValidStr(data.created_by, 1, 128) &&
+             data.created_by == request.auth.uid &&
+             isValidStr(data.created_at, 1, 50);
+    }
+
+    // Legacy Shift Handover module compatibility (usePmsReservationActions.ts)
+    function isValidLegacyShiftReconciliation(data, reconId) {
+      return hasNoPciSecrets(data) &&
+             hasOnlyAllowedFields([
+               'id', 'businessDate', 'shiftName', 'operator',
+               'expectedTry', 'countedTry', 'expectedEur', 'countedEur',
+               'expectedUsd', 'countedUsd', 'varianceNote', 'savedAt',
+               'createdAtMs', 'ownerId', 'createdAt'
+             ]) &&
+             hasRequiredFields([
+               'id', 'businessDate', 'shiftName', 'operator',
+               'expectedTry', 'countedTry', 'expectedEur', 'countedEur',
+               'expectedUsd', 'countedUsd', 'varianceNote', 'savedAt',
+               'createdAtMs', 'ownerId'
+             ]) &&
+             data.id == reconId &&
+             isValidStr(data.id, 1, 128) &&
+             isValidKasaDate(data.businessDate) &&
+             isValidStr(data.shiftName, 1, 100) &&
+             isValidStr(data.operator, 0, 100) &&
+             data.expectedTry is number &&
+             data.countedTry is number &&
+             data.expectedEur is number &&
+             data.countedEur is number &&
+             data.expectedUsd is number &&
+             data.countedUsd is number &&
+             isValidStr(data.varianceNote, 0, 500) &&
+             isValidStr(data.savedAt, 0, 64) &&
+             data.createdAtMs is number && data.createdAtMs >= 0 &&
+             isValidStr(data.ownerId, 1, 128) &&
+             data.ownerId == request.auth.uid &&
+             (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidInvoice(data, invoiceId) {
+      return hasNoPciSecrets(data) &&
+             hasOnlyAllowedFields([
+               'invoice_id', 'invoice_no', 'invoice_type', 'folio_id',
+               'window_no', 'tax_id_or_tckn', 'title', 'entry_ids',
+               'subtotal', 'vat_total', 'acc_tax_total', 'grand_total',
+               'status', 'ref_invoice_id', 'cancel_reason',
+               'issued_by', 'issued_at'
+             ]) &&
+             hasRequiredFields([
+               'invoice_id', 'invoice_no', 'invoice_type', 'folio_id',
+               'window_no', 'tax_id_or_tckn', 'title', 'entry_ids',
+               'subtotal', 'vat_total', 'acc_tax_total', 'grand_total',
+               'status', 'ref_invoice_id', 'cancel_reason',
+               'issued_by', 'issued_at'
+             ]) &&
+             data.invoice_id == invoiceId &&
+             isValidStr(data.invoice_id, 1, 128) &&
+             isValidStr(data.invoice_no, 1, 64) &&
+             data.invoice_type in ['E_FATURA', 'E_ARSIV', 'OKC'] &&
+             isValidStr(data.folio_id, 1, 128) &&
+             isValidWindowNo(data.window_no) &&
+             isValidStr(data.tax_id_or_tckn, 0, 32) &&
+             isValidStr(data.title, 0, 250) &&
+             data.entry_ids is list &&
+             data.entry_ids.size() >= 1 &&
+             data.entry_ids.size() <= 500 &&
+             data.subtotal is number &&
+             data.vat_total is number &&
+             data.acc_tax_total is number &&
+             data.grand_total is number &&
+             math.abs((data.subtotal + data.vat_total + data.acc_tax_total) - data.grand_total) <= 0.05 &&
+             data.status in ['DRAFT', 'ISSUED', 'CANCELLED'] &&
+             isValidOptionalNullableStr(data, 'ref_invoice_id', 128) &&
+             isValidOptionalNullableStr(data, 'cancel_reason', 500) &&
+             isValidStr(data.issued_by, 1, 128) &&
+             isValidStr(data.issued_at, 1, 50);
+    }
+
+    function isValidInvoiceEntryLink(data, entryId) {
+      return hasOnlyAllowedFields([
+               'entry_id', 'invoice_id', 'status', 'updated_at'
+             ]) &&
+             hasRequiredFields([
+               'entry_id', 'invoice_id', 'status', 'updated_at'
+             ]) &&
+             data.entry_id == entryId &&
+             isValidStr(data.entry_id, 1, 128) &&
+             isValidStr(data.invoice_id, 1, 128) &&
+             data.status in ['LOCKED', 'RELEASED_BY_CANCEL'] &&
+             isValidStr(data.updated_at, 1, 50);
+    }
+
+    function isValidKasaAuditLog(data, logId) {
+      return hasNoPciSecrets(data) &&
+             hasOnlyAllowedFields([
+               'log_id', 'business_date', 'action_type', 'entity_type',
+               'entity_id', 'actor_uid', 'actor_email', 'actor_role',
+               'approver_uid', 'device_info', 'before_snapshot',
+               'after_snapshot', 'reason', 'created_at'
+             ]) &&
+             hasRequiredFields([
+               'log_id', 'business_date', 'action_type', 'entity_type',
+               'entity_id', 'actor_uid', 'actor_email', 'actor_role',
+               'approver_uid', 'device_info', 'before_snapshot',
+               'after_snapshot', 'reason', 'created_at'
+             ]) &&
+             data.log_id == logId &&
+             isValidStr(data.log_id, 1, 128) &&
+             isValidKasaDate(data.business_date) &&
+             data.action_type in [
+               'SHIFT_OPEN', 'SHIFT_CLOSE', 'SHIFT_VERIFY', 'VARIANCE_APPROVAL',
+               'POST_CHARGE', 'POST_PAYMENT', 'VOID', 'CORRECTION', 'ALLOWANCE',
+               'REFUND', 'PAID_OUT', 'SPLIT', 'TRANSFER', 'FX_EXCHANGE',
+               'CASH_EXPENSE', 'INVOICE_ISSUE', 'INVOICE_CANCEL', 'NIGHT_AUDIT'
+             ] &&
+             isValidStr(data.entity_type, 1, 64) &&
+             isValidStr(data.entity_id, 1, 128) &&
+             isValidStr(data.actor_uid, 1, 128) &&
+             data.actor_uid == request.auth.uid &&
+             isValidStr(data.actor_email, 0, 254) &&
+             isValidKasaRole(data.actor_role) &&
+             isValidOptionalNullableStr(data, 'approver_uid', 128) &&
+             isValidStr(data.device_info, 0, 250) &&
+             (data.before_snapshot == null ||
+              (data.before_snapshot is map &&
+               data.before_snapshot.size() <= 40 &&
+               hasNoPciSecrets(data.before_snapshot))) &&
+             (data.after_snapshot == null ||
+              (data.after_snapshot is map &&
+               data.after_snapshot.size() <= 40 &&
+               hasNoPciSecrets(data.after_snapshot))) &&
+             isValidOptionalNullableStr(data, 'reason', 1000) &&
+             isValidStr(data.created_at, 1, 50);
+    }
+
+    // ===============================================================
+    // Collection Rules — Existing Messaging & Rooms
     // ===============================================================
 
     // Phone subscriptions:
@@ -296,7 +991,10 @@ service cloud.firestore {
     match /phone_subscriptions/{phoneId} {
       allow get: if true;
       allow list: if isAuthenticated();
-      allow create, update: if isAuthenticated() && isValidPhoneSubscription(request.resource.data);
+      allow create: if isAuthenticated() && isValidPhoneSubscription(request.resource.data);
+      allow update: if isAuthenticated() &&
+                       isValidPhoneSubscription(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['id', 'normalizedPhone', 'createdAt', 'createdBy']);
       allow delete: if isAuthenticated();
     }
 
@@ -351,10 +1049,312 @@ service cloud.firestore {
       allow update: if isAuthenticated() || isValidRoomSubscriberStatusSync(request.resource.data);
     }
 
-    // All other PMS collections (reservations, pms_settings, audit_logs, room_requests, etc.)
-    // strictly require Firebase Authentication.
-    match /{document=**} {
+    // ===============================================================
+    // Collection Rules — KASA (Cashiering & Folio Management)
+    // ===============================================================
+
+    // Strict Append-Only Ledger Entries (PCI-DSS safe, idempotency & closed-period/parent checks)
+    match /ledger_entries/{entryId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+                       isValidLedgerEntry(request.resource.data, entryId) &&
+                       (!exists(/databases/$(database)/documents/business_dates/$(request.resource.data.business_date)) ||
+                        get(/databases/$(database)/documents/business_dates/$(request.resource.data.business_date)).data.status in ['OPEN', 'AUDITING']) &&
+                       exists(/databases/$(database)/documents/folios/$(request.resource.data.folio_id)) &&
+                       get(/databases/$(database)/documents/folios/$(request.resource.data.folio_id)).data.folio_type == request.resource.data.folio_type &&
+                       get(/databases/$(database)/documents/folios/$(request.resource.data.folio_id)).data.status != 'LOCKED' &&
+                       (!exists(/databases/$(database)/documents/folios/$(request.resource.data.folio_id)/windows/$(string(request.resource.data.window_no))) ||
+                        get(/databases/$(database)/documents/folios/$(request.resource.data.folio_id)/windows/$(string(request.resource.data.window_no))).data.status != 'LOCKED') &&
+                       (request.resource.data.shift_id == null ||
+                        (exists(/databases/$(database)/documents/cashier_shifts/$(request.resource.data.shift_id)) &&
+                         get(/databases/$(database)/documents/cashier_shifts/$(request.resource.data.shift_id)).data.status == 'OPEN'));
+      allow update, delete: if false;
+    }
+
+    // Strict Append-Only Cash Movements (Float, FX, Expense, Handover, GC-In)
+    match /cash_movements/{movementId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+                       isValidCashMovement(request.resource.data, movementId) &&
+                       ((request.resource.data.type == 'FLOAT_IN' &&
+                         existsAfter(/databases/$(database)/documents/cashier_shifts/$(request.resource.data.shift_id)) &&
+                         getAfter(/databases/$(database)/documents/cashier_shifts/$(request.resource.data.shift_id)).data.status == 'OPEN') ||
+                        (request.resource.data.type in ['FX_BUY', 'FX_SELL', 'EXPENSE', 'HANDOVER_OUT'] &&
+                         exists(/databases/$(database)/documents/cashier_shifts/$(request.resource.data.shift_id)) &&
+                         get(/databases/$(database)/documents/cashier_shifts/$(request.resource.data.shift_id)).data.status == 'OPEN') ||
+                        (request.resource.data.type == 'GENERAL_CASHIER_IN' &&
+                         exists(/databases/$(database)/documents/cashier_shifts/$(request.resource.data.shift_id)) &&
+                         get(/databases/$(database)/documents/cashier_shifts/$(request.resource.data.shift_id)).data.status == 'CLOSED'));
+      allow update, delete: if false;
+    }
+
+    // Strict Append-Only Shift Reconciliations (KASA Blind Drop + legacy handover)
+    match /shift_reconciliations/{reconId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+                       (isValidShiftReconciliation(request.resource.data, reconId) ||
+                        isValidLegacyShiftReconciliation(request.resource.data, reconId));
+      allow update, delete: if false;
+    }
+
+    // Strict Append-Only KASA Audit Logs
+    match /kasa_audit_logs/{logId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidKasaAuditLog(request.resource.data, logId);
+      allow update, delete: if false;
+    }
+
+    // Business Dates state machine: OPEN -> AUDITING -> CLOSED (irreversible)
+    match /business_dates/{dateId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+                       isValidBusinessDate(request.resource.data, dateId) &&
+                       request.resource.data.status == 'OPEN';
+      allow update: if isAuthenticated() &&
+                       isValidBusinessDate(request.resource.data, dateId) &&
+                       resource.data.status != 'CLOSED' &&
+                       areImmutableFieldsUnchanged(['date', 'opened_at', 'opening_ledger_totals']) &&
+                       ((resource.data.status == 'OPEN' &&
+                         request.resource.data.status in ['OPEN', 'AUDITING']) ||
+                        (resource.data.status == 'AUDITING' &&
+                         request.resource.data.status == 'AUDITING') ||
+                        (resource.data.status == 'AUDITING' &&
+                         request.resource.data.status == 'CLOSED' &&
+                         request.resource.data.audit_run_by == request.auth.uid &&
+                         request.resource.data.closed_at is string &&
+                         request.resource.data.closed_at.size() >= 1 &&
+                         request.resource.data.closing_ledger_totals is map &&
+                         request.resource.data.trial_balance_diff > -0.01 &&
+                         request.resource.data.trial_balance_diff < 0.01));
+      allow delete: if false;
+    }
+
+    // Cashier Shifts state machine: OPEN -> CLOSED -> VERIFIED (irreversible)
+    match /cashier_shifts/{shiftId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+                       isValidCashierShift(request.resource.data, shiftId) &&
+                       request.resource.data.cashier_id == request.auth.uid &&
+                       request.resource.data.status == 'OPEN' &&
+                       request.resource.data.closed_at == null &&
+                       request.resource.data.drop_envelope_no == null &&
+                       request.resource.data.verified_by == null &&
+                       request.resource.data.verified_at == null;
+      allow update: if isAuthenticated() &&
+                       isValidCashierShift(request.resource.data, shiftId) &&
+                       resource.data.status != 'VERIFIED' &&
+                       areImmutableFieldsUnchanged([
+                         'shift_id', 'cashier_id', 'business_date',
+                         'opening_float_by_currency', 'opened_at'
+                       ]) &&
+                       ((resource.data.status == 'OPEN' &&
+                         request.resource.data.status == 'OPEN' &&
+                         request.resource.data.closed_at == null &&
+                         request.resource.data.drop_envelope_no == null &&
+                         request.resource.data.verified_by == null &&
+                         request.resource.data.verified_at == null) ||
+                        (resource.data.status == 'OPEN' &&
+                         request.resource.data.status == 'CLOSED' &&
+                         request.resource.data.drop_envelope_no is string &&
+                         request.resource.data.drop_envelope_no.size() >= 1 &&
+                         request.resource.data.closed_at is string &&
+                         request.resource.data.closed_at.size() >= 1 &&
+                         request.resource.data.verified_by == null &&
+                         request.resource.data.verified_at == null) ||
+                        (resource.data.status == 'CLOSED' &&
+                         request.resource.data.status == 'VERIFIED' &&
+                         areImmutableFieldsUnchanged(['closed_at', 'drop_envelope_no', 'cashier_name']) &&
+                         request.resource.data.verified_by == request.auth.uid &&
+                         request.resource.data.verified_at is string &&
+                         request.resource.data.verified_at.size() >= 1));
+      allow delete: if false;
+    }
+
+    // Single-Active-Shift Lock per cashier:
+    // - Only the cashier may create/update their own lock.
+    // - Deletion allowed by the cashier OR atomically when closing/verifying the shift (override).
+    match /cashier_active_shifts/{cashierId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() &&
+                               request.auth.uid == cashierId &&
+                               isValidCashierActiveShift(request.resource.data, cashierId);
+      allow delete: if isAuthenticated() &&
+                       (request.auth.uid == cashierId ||
+                        (resource.data.shift_id is string &&
+                         existsAfter(/databases/$(database)/documents/cashier_shifts/$(resource.data.shift_id)) &&
+                         getAfter(/databases/$(database)/documents/cashier_shifts/$(resource.data.shift_id)).data.status in ['CLOSED', 'VERIFIED']));
+    }
+
+    // Daily FX Rates (positive rates, valid currency, docId == YYYY-MM-DD_CUR, business date not CLOSED)
+    match /fx_rates/{rateId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() &&
+                               isValidFxRate(request.resource.data, rateId) &&
+                               (!exists(/databases/$(database)/documents/business_dates/$(request.resource.data.business_date)) ||
+                                get(/databases/$(database)/documents/business_dates/$(request.resource.data.business_date)).data.status != 'CLOSED');
+      allow delete: if false;
+    }
+
+    // Departments & TDHP Accounting Codes
+    match /departments_and_codes/{codeId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() &&
+                               isValidDepartmentCode(request.resource.data, codeId);
+      allow delete: if false;
+    }
+
+    // Folios & 4 Windows Subcollection
+    match /folios/{folioId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidFolio(request.resource.data, folioId);
+      allow update: if isAuthenticated() &&
+                       isValidFolio(request.resource.data, folioId) &&
+                       resource.data.status != 'LOCKED' &&
+                       areImmutableFieldsUnchanged(['folio_id', 'folio_type', 'created_at']);
+      allow delete: if false;
+
+      match /windows/{windowNo} {
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated() && isValidFolioWindow(request.resource.data, windowNo);
+        allow update: if isAuthenticated() &&
+                         isValidFolioWindow(request.resource.data, windowNo) &&
+                         resource.data.status != 'LOCKED' &&
+                         areImmutableFieldsUnchanged(['window_no']);
+        allow delete: if false;
+      }
+    }
+
+    // Invoices: create only as ISSUED by caller; update only transitions to CANCELLED with reason
+    match /invoices/{invoiceId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+                       isValidInvoice(request.resource.data, invoiceId) &&
+                       request.resource.data.issued_by == request.auth.uid &&
+                       request.resource.data.status == 'ISSUED';
+      allow update: if isAuthenticated() &&
+                       isValidInvoice(request.resource.data, invoiceId) &&
+                       resource.data.status != 'CANCELLED' &&
+                       request.resource.data.status == 'CANCELLED' &&
+                       request.resource.data.cancel_reason is string &&
+                       request.resource.data.cancel_reason.size() >= 1 &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'status', 'cancel_reason'
+                       ]);
+      allow delete: if false;
+    }
+
+    // Invoice-to-Ledger-Entry Locks (bound atomically to parent invoice state via getAfter)
+    match /invoice_entry_links/{entryId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+                       isValidInvoiceEntryLink(request.resource.data, entryId) &&
+                       request.resource.data.status == 'LOCKED' &&
+                       existsAfter(/databases/$(database)/documents/invoices/$(request.resource.data.invoice_id)) &&
+                       getAfter(/databases/$(database)/documents/invoices/$(request.resource.data.invoice_id)).data.status == 'ISSUED' &&
+                       entryId in getAfter(/databases/$(database)/documents/invoices/$(request.resource.data.invoice_id)).data.entry_ids;
+      allow update: if isAuthenticated() &&
+                       isValidInvoiceEntryLink(request.resource.data, entryId) &&
+                       ((resource.data.status == 'LOCKED' &&
+                         request.resource.data.status == 'RELEASED_BY_CANCEL' &&
+                         request.resource.data.entry_id == resource.data.entry_id &&
+                         request.resource.data.invoice_id == resource.data.invoice_id &&
+                         existsAfter(/databases/$(database)/documents/invoices/$(resource.data.invoice_id)) &&
+                         getAfter(/databases/$(database)/documents/invoices/$(resource.data.invoice_id)).data.status == 'CANCELLED') ||
+                        (resource.data.status == 'RELEASED_BY_CANCEL' &&
+                         request.resource.data.status == 'LOCKED' &&
+                         existsAfter(/databases/$(database)/documents/invoices/$(request.resource.data.invoice_id)) &&
+                         getAfter(/databases/$(database)/documents/invoices/$(request.resource.data.invoice_id)).data.status == 'ISSUED' &&
+                         entryId in getAfter(/databases/$(database)/documents/invoices/$(request.resource.data.invoice_id)).data.entry_ids));
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // Collection Rules — Core PMS & Legacy Collections
+    // ===============================================================
+
+    // Staff role assignments: only verified owner email may bootstrap/update; delete denied.
+    match /settings/roles {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+                       request.auth.token.email_verified == true &&
+                       request.auth.token.email is string &&
+                       request.resource.data.ownerEmail == request.auth.token.email.lower();
+      allow update: if isAuthenticated() &&
+                       request.auth.token.email_verified == true &&
+                       request.auth.token.email is string &&
+                       resource.data.ownerEmail == request.auth.token.email.lower() &&
+                       request.resource.data.ownerEmail == resource.data.ownerEmail;
+      allow delete: if false;
+    }
+
+    // Legacy PMS Audit Logs (strictly append-only)
+    match /audit_logs/{logId} {
+      allow read, create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+
+    // Explicit match blocks for remaining existing PMS collections (require Firebase Auth)
+    match /reservations/{docId} {
       allow read, write: if isAuthenticated();
+    }
+    match /pms_settings/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /room_requests/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /archived_room_requests/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /pms_profiles/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /guest_profiles/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /hotel_documents/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /end_of_day_logs/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /lost_and_found/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /maintenance_tasks/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /pos_catalog/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /rate_plans/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /room_change_logs/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /shift_notes/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /channel_configs/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /ota_webhook_logs/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /hk_push_subscriptions/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /tech_push_subscriptions/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /test/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
