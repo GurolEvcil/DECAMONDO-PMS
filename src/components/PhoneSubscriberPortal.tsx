@@ -287,6 +287,7 @@ export default function PhoneSubscriberPortal({
       </main>
 
       <CrossDeptAlertOverlay
+        currentUserRole={subscription.role}
         onSelectChannel={(dept) => {
           if (subscription.channels.includes(dept)) {
             setActiveTab(dept);
