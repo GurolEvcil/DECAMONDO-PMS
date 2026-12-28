@@ -383,6 +383,20 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "notification_pool",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "targetDepts",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

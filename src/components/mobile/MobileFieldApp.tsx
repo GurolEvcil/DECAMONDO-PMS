@@ -1,3 +1,4 @@
+import { pushToNotificationPool } from "../../services/notificationPoolService";
 import React, { useEffect, useState } from "react";
 import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { LogOut, Plus, CheckCircle2 } from "lucide-react";
@@ -100,6 +101,17 @@ export default function MobileFieldApp({
       await updateDoc(doc(db, colName, t.id), {
         status: "RESOLVED",
         updatedAt: new Date().toISOString(),
+      });
+      await pushToNotificationPool({
+        dedupKey: `resolve_${t.id}`,
+        eventType: "TICKET_STATUS_CHANGED",
+        roomNumber: t.roomNumber || "-",
+        actorRole: staffRole,
+        actorName: staffName,
+        title: `Oda ${t.roomNumber || "-"} • ${t.ticketCode || "Talep"} Tamamlandı`,
+        body: `${staffName} talebi çözüldü olarak işaretledi.`,
+        metadata: { ticketId: t.id, ticketCode: t.ticketCode },
+        priority: "NORMAL",
       });
       showToast(`${t.ticketCode || t.id} tamamlandı.`);
     } catch (err) {
