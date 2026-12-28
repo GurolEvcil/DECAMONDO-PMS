@@ -99,17 +99,19 @@ export default function KasaModule({
 
   // İlk açılışta varsayılan iş günü, TDHP kodları ve kur tablosunu hazırla
   useEffect(() => {
+    if (!currentUserUid) return;
     void ensureDefaultKasaSetup({
       businessDate: systemToday,
-      actorUid: actor.uid,
+      actorUid: currentUserUid,
       fxRatesFromPms: exchangeRates,
     }).catch((err) => {
       console.warn("KASA setup warning:", err);
     });
-  }, [systemToday, actor.uid, exchangeRates]);
+  }, [systemToday, currentUserUid, exchangeRates]);
 
   // Gerçek zamanlı abonelikler
   useEffect(() => {
+    if (!currentUserUid) return;
     const onErr = (err: unknown) => {
       console.warn("KASA listener error:", err);
     };
@@ -136,7 +138,7 @@ export default function KasaModule({
       u7();
       u8();
     };
-  }, [systemToday]);
+  }, [systemToday, currentUserUid]);
 
   const myOpenShift = useMemo(
     () =>
@@ -164,6 +166,14 @@ export default function KasaModule({
     { id: "NIGHT_AUDIT", label: "Night Audit", icon: <Moon className="w-3.5 h-3.5" /> },
     { id: "REPORTS", label: "Raporlar & Denetim", icon: <FileBarChart2 className="w-3.5 h-3.5" /> },
   ];
+
+  if (!currentUserUid) {
+    return (
+      <div className="w-full max-w-[1440px] mx-auto p-6 rounded-xl border border-slate-300 bg-white text-center text-xs font-semibold text-slate-600">
+        KASA modülü için kullanıcı oturumu doğrulanıyor...
+      </div>
+    );
+  }
 
   return (
     <div className="w-full max-w-[1440px] mx-auto space-y-3">
