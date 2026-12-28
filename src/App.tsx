@@ -790,6 +790,7 @@ export function getLocalTodayISO() {
 }
 
 function DecamondoBosphorusPmsInner() {
+  const isMobileFieldViewport = useIsMobileViewport(767);
   const ctx = useDecamondoPmsController();
   const [profilesSubTab, setProfilesSubTab] = React.useState<"PRF" | "CRM">("PRF");
   const {
