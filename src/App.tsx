@@ -545,6 +545,11 @@ export interface Reservation {
   paymentStatus: PaymentStatus;
   paidAmount: number;
   totalAmount: number;
+  kasaSyncActive?: boolean;
+  kasaTotalChargesTry?: number;
+  kasaTotalPaymentsTry?: number;
+  kasaNetBalanceTry?: number;
+  kasaWindowBalances?: { 1: number; 2: number; 3: number; 4: number };
   notes: string;
   lifecycle: ResLifecycle;
   cancellationReason?: string;

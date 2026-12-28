@@ -39,6 +39,7 @@ import {
   createIdempotencyKey,
   ensureFolioWithWindows,
   postLedgerEntryAtomic,
+  syncReservationSummaryFromKasa,
   type KasaActor,
 } from "./kasaService";
 import {
