@@ -1,3 +1,4 @@
+import { classifyTicketForEod } from "../utils/triDeptOps";
 // ============================================================================
 // DECAMONDO-PMS — TEK İŞ GÜNÜ SAATİ & BİRLEŞİK GECE DENETİMİ (UNIFIED NIGHT AUDIT)
 // EndOfDayModule (`pms_settings.activeBusinessDate`) ile KasaNightAuditTab
@@ -12,6 +13,7 @@ import {
   getDocs,
   query,
   runTransaction,
+  updateDoc,
   serverTimestamp,
   setDoc,
   where,
@@ -203,6 +205,24 @@ export async function validateNightAuditPreconditions(params: {
       blocking: true,
     },
   ];
+
+  // Paket 4.4: Gün Sonu çözülen talepleri arşive al (açık talepler yeni güne devreder)
+  for (const colName of ["tickets", "hk_tickets", "room_requests"]) {
+    try {
+      const snap = await getDocs(collection(db, colName));
+      for (const d of snap.docs) {
+        const data = d.data() as { status?: string; isArchived?: boolean };
+        if (classifyTicketForEod(data) === "ARCHIVE") {
+          await updateDoc(doc(db, colName, d.id), {
+            isArchived: true,
+            archivedAtBusinessDate: params.businessDate,
+          });
+        }
+      }
+    } catch (archErr) {
+      console.warn(`EOD archive skipped for ${colName}:`, archErr);
+    }
+  }
 
   return {
     businessDate: params.businessDate,
