@@ -1,3 +1,4 @@
+import { Download, Plus } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { ArrowLeft, LogOut, Smartphone, Sparkles, Wrench } from "lucide-react";
@@ -204,6 +205,57 @@ export default function PhoneSubscriberPortal({
           </button>
         </div>
       </header>
+
+      {/* Uygulamayı Telefona Yükle (Standalone modda otomatik gizlenir) */}
+      {!isStandalone && !installDismissed && (installPrompt || isIos) && (
+        <div className="bg-indigo-600 text-white px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-bold">
+          <div className="flex items-center gap-2 min-w-0">
+            <Download className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              {isIos
+                ? "Uygulama olarak kur: Paylaş → Ana Ekrana Ekle"
+                : "Daha hızlı kullanım için Uygulamayı Telefona Yükle"}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={() => {
+                  void installPrompt.prompt();
+                  setInstallDismissed(true);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white text-indigo-700 font-extrabold text-[11px] cursor-pointer"
+              >
+                Yükle
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setInstallDismissed(true)}
+              className="px-2 py-1 rounded-lg bg-indigo-700/80 text-white text-[11px] cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Kompakt Yatay KPI Özet Şeridi */}
+      <div className="bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <span className="shrink-0 px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900">
+          Kirli: {rooms.filter((r) => r.isDirty).length}
+        </span>
+        <span className="shrink-0 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-900">
+          Temiz: {rooms.filter((r) => !r.isDirty && r.physicalStatus !== "OUT_OF_ORDER" && r.physicalStatus !== "OUT_OF_SERVICE").length}
+        </span>
+        <span className="shrink-0 px-3 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-900">
+          OOO / OOS: {rooms.filter((r) => r.physicalStatus === "OUT_OF_ORDER" || r.physicalStatus === "OUT_OF_SERVICE" || r.physicalStatus === "CLOSED_TO_SALES").length}
+        </span>
+        <span className="shrink-0 px-3 py-1 rounded-full text-xs font-extrabold bg-slate-100 text-slate-700">
+          Toplam Oda: {rooms.length}
+        </span>
+      </div>
 
       <main className="p-3 sm:p-4 max-w-6xl w-full mx-auto flex-1">
         {activeTab === "TECH" ? (

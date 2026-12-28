@@ -84,7 +84,8 @@ export default function RoomStatusQuickSheet({
 
   return (
     <div className="fixed inset-0 z-[115] bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-2">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden">
+      <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-300 w-full max-w-md max-h-[90dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+        <div className="pt-2.5 pb-1 bg-slate-900 sm:hidden"><div className="w-10 h-1.5 rounded-full bg-slate-500 mx-auto" /></div>
         <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
           <div className="text-sm font-extrabold">Oda {roomNumber} — Ortak Statü &amp; Satış Kararı</div>
           <button type="button" onClick={onClose} className="p-1.5 rounded hover:bg-slate-800 cursor-pointer">
@@ -97,7 +98,7 @@ export default function RoomStatusQuickSheet({
             <button
               type="button"
               onClick={() => setIsDirty(false)}
-              className={`min-h-[48px] rounded-xl font-extrabold border cursor-pointer ${
+              className={`min-h-[52px] rounded-xl font-extrabold border cursor-pointer ${
                 !isDirty ? "bg-emerald-600 text-white border-emerald-700" : "bg-slate-50 text-slate-700 border-slate-300"
               }`}
             >
@@ -106,7 +107,7 @@ export default function RoomStatusQuickSheet({
             <button
               type="button"
               onClick={() => setIsDirty(true)}
-              className={`min-h-[48px] rounded-xl font-extrabold border cursor-pointer ${
+              className={`min-h-[52px] rounded-xl font-extrabold border cursor-pointer ${
                 isDirty ? "bg-amber-500 text-slate-950 border-amber-600" : "bg-slate-50 text-slate-700 border-slate-300"
               }`}
             >
@@ -124,7 +125,7 @@ export default function RoomStatusQuickSheet({
                 key={opt.id}
                 type="button"
                 onClick={() => setPhysicalStatus(opt.id)}
-                className={`min-h-[48px] px-2 rounded-xl font-extrabold border text-[11px] cursor-pointer ${
+                className={`min-h-[52px] px-2 rounded-xl font-extrabold border text-[11px] cursor-pointer ${
                   physicalStatus === opt.id
                     ? opt.id === "AVAILABLE"
                       ? "bg-sky-600 text-white border-sky-700"
@@ -156,7 +157,7 @@ export default function RoomStatusQuickSheet({
             type="button"
             disabled={busy}
             onClick={() => void handleSave()}
-            className="w-full min-h-[48px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="w-full min-h-[52px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
             <span>{busy ? "Kaydediliyor..." : "Statüyü Kaydet & Bildir"}</span>
