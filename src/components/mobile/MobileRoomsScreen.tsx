@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from "react";
-import { Search, Wrench, Sparkles, SlidersHorizontal } from "lucide-react";
 import type { MobileRoomItem } from "./MobileBottomSheets";
 import { isRoomBlockedForSale } from "../../utils/triDeptOps";
 
@@ -10,8 +9,6 @@ interface MobileRoomsScreenProps {
   onOpenCrossTicket: (roomNumber: string, targetType: "TECH" | "HK") => void;
 }
 
-type FilterKey = "ALL" | "DIRTY" | "CLEAN" | "BLOCKED";
-
 export default function MobileRoomsScreen({
   rooms,
   isHousekeeping,
@@ -19,123 +16,75 @@ export default function MobileRoomsScreen({
   onOpenCrossTicket,
 }: MobileRoomsScreenProps) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<FilterKey>("ALL");
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rooms.filter((r) => {
-      if (q && !r.roomNumber.toLowerCase().includes(q)) return false;
-      const blocked = isRoomBlockedForSale(r.physicalStatus);
-      if (filter === "DIRTY") return Boolean(r.isDirty);
-      if (filter === "CLEAN") return !r.isDirty && !blocked;
-      if (filter === "BLOCKED") return blocked;
-      return true;
-    });
-  }, [rooms, search, filter]);
-
-  const filters: Array<{ id: FilterKey; label: string }> = [
-    { id: "ALL", label: `Tümü (${rooms.length})` },
-    { id: "DIRTY", label: `Kirli (${rooms.filter((r) => r.isDirty).length})` },
-    { id: "CLEAN", label: `Temiz (${rooms.filter((r) => !r.isDirty && !isRoomBlockedForSale(r.physicalStatus)).length})` },
-    { id: "BLOCKED", label: `OOO / OOS (${rooms.filter((r) => isRoomBlockedForSale(r.physicalStatus)).length})` },
-  ];
+    return rooms.filter((r) => (!q ? true : r.roomNumber.toLowerCase().includes(q)));
+  }, [rooms, search]);
 
   return (
-    <div className="space-y-4">
-      {/* Oda Arama */}
-      <div className="relative">
-        <Search className="w-5 h-5 text-slate-400 absolute left-4 top-3.5" />
-        <input
-          type="search"
-          placeholder="Oda numarası ara (örn. 4101)..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full h-12 pl-12 pr-4 rounded-2xl bg-white border-2 border-slate-200 text-base font-medium shadow-sm"
-        />
-      </div>
+    <div className="space-y-3.5">
+      <input
+        type="search"
+        placeholder="Oda ara (örn. 4105)..."
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className="w-full h-12 px-4 rounded-2xl bg-white border border-slate-300 text-base font-medium shadow-sm"
+      />
 
-      {/* Kaydırılabilir Filtre Çipleri */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-        {filters.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => setFilter(f.id)}
-            className={`shrink-0 h-10 px-4 rounded-full text-sm font-bold border transition cursor-pointer ${
-              filter === f.id
-                ? "bg-slate-900 text-white border-slate-900"
-                : "bg-white text-slate-700 border-slate-300"
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Tek Sütun Ferah Oda Kartları */}
-      <div className="space-y-3">
+      <div className="space-y-3.5">
         {filtered.map((room) => {
           const blocked = isRoomBlockedForSale(room.physicalStatus);
+          const badge = blocked ? (
+            <span className="px-3 py-1 rounded-full text-[13px] font-extrabold bg-[#e11d48] text-white">
+              {room.physicalStatus === "OUT_OF_SERVICE" ? "OOS" : "OOO"}
+            </span>
+          ) : room.isDirty ? (
+            <span className="px-3 py-1 rounded-full text-[13px] font-extrabold bg-[#fbbf24] text-[#0f172a]">
+              KİRLİ
+            </span>
+          ) : (
+            <span className="px-3 py-1 rounded-full text-[13px] font-extrabold bg-[#16a34a] text-white">
+              TEMİZ
+            </span>
+          );
+
+          const noteText = blocked
+            ? "Satışa kapalı · Teknik / Bakım blokajı"
+            : room.isDirty
+              ? "Temizlik bekliyor"
+              : "Satışa hazır";
+
           return (
             <div
               key={room.roomNumber}
-              className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90"
+              className="bg-white rounded-[20px] p-4 border border-slate-200 shadow-sm"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="text-[26px] leading-none font-black tracking-tight text-slate-900 font-mono">
+                <div className="text-[28px] leading-none font-black tracking-tight text-[#0f172a]">
                   Oda {room.roomNumber}
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 justify-end">
-                  {blocked ? (
-                    <span className="px-3 py-1 rounded-full text-sm font-extrabold bg-rose-600 text-white">
-                      {room.physicalStatus === "OUT_OF_SERVICE" ? "OOS" : "OOO"}
-                    </span>
-                  ) : (
-                    <span className="px-3 py-1 rounded-full text-sm font-extrabold bg-sky-100 text-sky-900">
-                      SATIŞA AÇIK
-                    </span>
-                  )}
-                  <span
-                    className={`px-3 py-1 rounded-full text-sm font-extrabold ${
-                      room.isDirty
-                        ? "bg-amber-400 text-slate-950"
-                        : "bg-emerald-600 text-white"
-                    }`}
-                  >
-                    {room.isDirty ? "KİRLİ" : "TEMİZ"}
-                  </span>
-                </div>
+                {badge}
               </div>
 
-              <div className="grid grid-cols-2 gap-3 mt-4">
+              <div className="mt-2 text-[16px] font-semibold text-slate-600">{noteText}</div>
+
+              <div className="grid grid-cols-2 gap-2.5 mt-3.5">
                 <button
                   type="button"
                   onClick={() => onOpenStatus(room)}
-                  className="min-h-[52px] px-3 rounded-xl bg-slate-900 text-white text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
+                  className="min-h-[54px] rounded-[14px] bg-[#0f172a] text-white text-[16px] font-extrabold flex items-center justify-center active:scale-[0.98] transition cursor-pointer"
                 >
-                  <SlidersHorizontal className="w-5 h-5 text-amber-300 shrink-0" />
-                  <span>Oda Durumu</span>
+                  Oda Durumu
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenCrossTicket(room.roomNumber, isHousekeeping ? "TECH" : "HK")}
-                  className={`min-h-[52px] px-3 rounded-xl text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer ${
-                    isHousekeeping
-                      ? "bg-[#B7E6EC] text-slate-950"
-                      : "bg-[#90B780] text-slate-950"
+                  className={`min-h-[54px] rounded-[14px] text-[#0f172a] text-[16px] font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition cursor-pointer ${
+                    isHousekeeping ? "bg-[#B7E6EC]" : "bg-[#90B780]"
                   }`}
                 >
-                  {isHousekeeping ? (
-                    <>
-                      <Wrench className="w-5 h-5 shrink-0" />
-                      <span>Arıza Bildir</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-5 h-5 shrink-0" />
-                      <span>Temizlik İste</span>
-                    </>
-                  )}
+                  {isHousekeeping ? "🔧 Arıza Bildir" : "🧹 Temizlik İste"}
                 </button>
               </div>
             </div>
