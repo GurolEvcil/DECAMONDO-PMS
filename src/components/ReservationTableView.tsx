@@ -1,3 +1,4 @@
+import { getEffectiveReservationBalance } from "../utils/folioBalanceDisplay";
 import { PAYMENT_BADGE_STYLES } from "../utils/pmsBootstrap";
 import { isCheckedOutOrPast } from "../utils/reservationLifecycle";
 import type { PmsControllerCtx } from "../hooks/useDecamondoPmsController";
@@ -448,8 +449,9 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                       let colorCounter = 0;
 
                       return filteredTableRows.map((row) => {
-                      const remaining = Math.max(0, row.totalAmount - row.paidAmount);
-                      const payStyle = PAYMENT_BADGE_STYLES[row.paymentStatus];
+                      const effBal = getEffectiveReservationBalance(row);
+                      const remaining = effBal.remainingTry;
+                      const payStyle = PAYMENT_BADGE_STYLES[effBal.paymentStatus];
                       const dueInputVal = dueOutPaymentInputs[row.id] ?? "";
                       const collectedNow = Number(dueInputVal) || 0;
                       const isCancelledOrNoShow = row.lifecycle === "CANCELLED" || row.lifecycle === "NO_SHOW";
@@ -660,7 +662,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                                     <span
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${payStyle.bg} ${payStyle.text} ${payStyle.border}`}
                                     >
-                                      {payStyle.label}
+                                      {payStyle.label}{effBal.hasLegacySyncMismatch ? " · Kasa Senkron Farkı" : ""}
                                     </span>
                                   </div>
                                   {extraList.length > 0 && (

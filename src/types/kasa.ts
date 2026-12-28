@@ -460,7 +460,8 @@ export type KasaAuditActionType =
   | "INVOICE_ISSUE"
   | "INVOICE_CANCEL"
   | "ROOM_CHANGE"
-  | "NIGHT_AUDIT";
+  | "NIGHT_AUDIT"
+  | "LEGACY_PAYMENT_SYNC";
 
 export interface KasaAuditLog {
   log_id: string;

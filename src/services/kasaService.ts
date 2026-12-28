@@ -15,6 +15,7 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   writeBatch,
   type Unsubscribe,
@@ -1321,7 +1322,7 @@ export async function postLedgerEntryAtomic(
   const bDateRef = doc(db, "business_dates", params.businessDate);
   const folioRef = doc(db, "folios", params.folioId);
 
-  return runTransaction(db, async (tx) => {
+  const postedEntry = await runTransaction(db, async (tx) => {
     // 1. Idempotency: aynı anahtar varsa ikinci kez yazma
     const existingSnap = await tx.get(entryRef);
     if (existingSnap.exists()) {
@@ -1425,6 +1426,8 @@ export async function postLedgerEntryAtomic(
 
     return entry;
   });
+  await syncReservationSummaryFromKasa(postedEntry.folio_id);
+  return postedEntry;
 }
 
 /** VOID: Yalnızca aynı iş gününde, faturaya bağlanmamış kaydı ters işaretle sıfırlar */
@@ -2970,4 +2973,157 @@ export async function bridgeLegacyVoidToKasa(params: {
     actor: params.actor,
   });
   return { bridged: true };
+}
+
+/**
+ * Merkezi KASA → Reservation özet aynalama:
+ * GUEST folyosunun ledger_entries satırlarından P1..P4 bakiyelerini ve net borcu hesaplar,
+ * bağlı reservations/{reservation_id} dokümanına tek gerçeklik kaynağı özetini yazar.
+ */
+export async function syncReservationSummaryFromKasa(folioId: string): Promise<{
+  reservationId: string;
+  kasaTotalChargesTry: number;
+  kasaTotalPaymentsTry: number;
+  kasaNetBalanceTry: number;
+  kasaWindowBalances: { 1: number; 2: number; 3: number; 4: number };
+  paymentStatus: "ODENDI" | "KISMI_ODENDI" | "ODENMEDI";
+} | null> {
+  if (!folioId) return null;
+  const folioSnap = await getDoc(doc(db, "folios", folioId));
+  if (!folioSnap.exists()) return null;
+  const folio = folioSnap.data() as KasaFolio;
+  if (folio.folio_type !== "GUEST" || !folio.reservation_id) return null;
+
+  const entriesSnap = await getDocs(
+    query(collection(db, "ledger_entries"), where("folio_id", "==", folioId))
+  );
+  const windowBalances: { 1: number; 2: number; 3: number; 4: number } = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  let totalChargesTry = 0;
+  let totalPaymentsTry = 0;
+
+  entriesSnap.docs.forEach((d) => {
+    const e = d.data() as KasaLedgerEntry;
+    const base = round2(Number(e.base_amount) || 0);
+    const w = (e.window_no || 2) as 1 | 2 | 3 | 4;
+    if (w >= 1 && w <= 4) {
+      windowBalances[w] = round2(windowBalances[w] + base);
+    }
+    if (e.entry_type === "PAYMENT" || e.entry_type === "REFUND") {
+      totalPaymentsTry = round2(totalPaymentsTry - base);
+    } else {
+      totalChargesTry = round2(totalChargesTry + base);
+    }
+  });
+
+  const netBalanceTry = round2(
+    windowBalances[1] + windowBalances[2] + windowBalances[3] + windowBalances[4]
+  );
+  const paymentStatus: "ODENDI" | "KISMI_ODENDI" | "ODENMEDI" =
+    totalChargesTry <= 0.005 && netBalanceTry <= 0.005
+      ? "ODENDI"
+      : netBalanceTry <= 0.005
+        ? "ODENDI"
+        : Math.abs(totalPaymentsTry) > 0.005
+          ? "KISMI_ODENDI"
+          : "ODENMEDI";
+
+  try {
+    await updateDoc(doc(db, "reservations", folio.reservation_id), {
+      kasaSyncActive: true,
+      kasaTotalChargesTry: totalChargesTry,
+      kasaTotalPaymentsTry: round2(Math.max(0, totalPaymentsTry)),
+      kasaNetBalanceTry: netBalanceTry,
+      kasaWindowBalances: windowBalances,
+      paymentStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn("syncReservationSummaryFromKasa warning:", err);
+  }
+
+  return {
+    reservationId: folio.reservation_id,
+    kasaTotalChargesTry: totalChargesTry,
+    kasaTotalPaymentsTry: round2(Math.max(0, totalPaymentsTry)),
+    kasaNetBalanceTry: netBalanceTry,
+    kasaWindowBalances: windowBalances,
+    paymentStatus,
+  };
+}
+
+/**
+ * ADIM 4: Geçiş döneminde eski ekrandan tahsilatı alınmış ama KASA'ya düşmemiş
+ * INHOUSE odalar için ADMIN_GM / SUPERVISOR yetkili, append-only & idempotent eşitleme.
+ * Fiziksel gün içi kasa sayımını bozmamak için varsayılan olarak BANK kanalıyla işlenir.
+ */
+export async function syncLegacyPaymentToKasaAtomic(params: {
+  businessDate: string;
+  reservationId: string;
+  windowNo: FolioWindowNo;
+  amountTry: number;
+  paymentChannel?: "BANK" | "POS_TERMINAL" | "VIRTUAL_POS";
+  originalPaymentNote?: string;
+  actor: KasaActor;
+}): Promise<KasaLedgerEntry> {
+  if (!["ADMIN_GM", "SUPERVISOR", "GENERAL_CASHIER"].includes(params.actor.role)) {
+    throw new Error("Eski tahsilat eşitlemesi (LEGACY_PAYMENT_SYNC) yalnızca SUPERVISOR veya ADMIN_GM yetkisiyle yapılabilir.");
+  }
+  const amt = round2(Math.abs(params.amountTry));
+  if (amt <= 0) {
+    throw new Error("Eşitlenecek tutar 0'dan büyük olmalıdır.");
+  }
+  const folioId = `FOL_RES_${params.reservationId}`;
+  const idempotencyKey = `legacy_sync_${params.reservationId}_w${params.windowNo}_${Math.round(amt * 100)}`;
+  const channel = params.paymentChannel || "BANK";
+  const code = channel === "BANK" ? "PAY_BANK" : "PAY_POS";
+
+  const entry = await postLedgerEntryAtomic({
+    idempotencyKey,
+    businessDate: params.businessDate,
+    folioId,
+    windowNo: params.windowNo,
+    shiftId: null,
+    entryType: "PAYMENT",
+    code,
+    currency: "TRY",
+    amount: -amt,
+    paymentChannel: channel,
+    description: `Eski PMS Tahsilat Eşitlemesi (Migration Sync)${params.originalPaymentNote ? ` · ${params.originalPaymentNote}` : ""}`,
+    reasonCode: "LEGACY_PAYMENT_SYNC",
+    deptCodes: [...DEFAULT_KASA_DEPARTMENT_CODES],
+    fxRates: [
+      {
+        business_date: params.businessDate,
+        currency_code: "TRY",
+        buy_rate: 1,
+        sell_rate: 1,
+        cb_rate: 1,
+        source: "MANUAL",
+        updated_by: params.actor.uid,
+        updated_at: nowIso(),
+      },
+    ],
+    actor: params.actor,
+    approvedBy: params.actor.uid,
+  });
+
+  const audit = buildAuditDoc({
+    businessDate: params.businessDate,
+    actionType: "LEGACY_PAYMENT_SYNC",
+    entityType: "ledger_entries",
+    entityId: entry.entry_id,
+    actor: params.actor,
+    approverUid: params.actor.uid,
+    afterSnapshot: {
+      reservation_id: params.reservationId,
+      folio_id: folioId,
+      window_no: params.windowNo,
+      amount_try: amt,
+      payment_channel: channel,
+    },
+    reason: params.originalPaymentNote || "Eski PMS tahsilatı KASA folyosuna eşitlendi",
+  });
+  await setDoc(doc(db, "kasa_audit_logs", audit.log_id), audit);
+  await syncReservationSummaryFromKasa(folioId);
+  return entry;
 }

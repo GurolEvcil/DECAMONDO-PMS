@@ -1354,6 +1354,31 @@ export function usePmsFolioAndRackActions(base: any) {
     const resPath = `reservations/${reservation.id}`;
     setSavingRackPaymentId(reservation.id);
     try {
+      // Fail-Closed: KASA folyosu varsa önce KASA defterine yaz; hata olursa reservations güncellenmez
+      const resBridge = await bridgeLegacyEntryToKasa({
+        businessDate: systemToday,
+        reservationId: reservation.id,
+        idempotencyKey: `rack_ci_pay_${reservation.id}_${lockedRates.lockedDate}_${currency}_${Math.round(numericAmount * 100)}`,
+        entryType: "PAYMENT",
+        code: "CASH_IN",
+        windowNo: 2,
+        amount: numericAmount,
+        currency: currency as KasaCurrency,
+        paymentChannel: "CASH",
+        description: `Check-In Tahsilatı (${reservation.resCode})`,
+        fallbackFxRates: { EUR: lockedRates.EUR, USD: lockedRates.USD, GBP: lockedRates.GBP },
+        actor: {
+          uid: currentUser.uid,
+          email: currentUser.email || "",
+          name: currentUser.displayName || roleCfg.shortLabel,
+          role: resolveKasaRole(currentUserRole),
+        },
+      });
+      if (resBridge.shiftWarning) {
+        throw new Error(resBridge.shiftWarning);
+      }
+      const kasaShiftWarning = "";
+
       await updateDoc(doc(db, "reservations", reservation.id), {
         checkInPayment: checkInPaymentPayload,
         checkInRates: lockedRates,
@@ -1361,32 +1386,6 @@ export function usePmsFolioAndRackActions(base: any) {
         paymentStatus: nextPaymentStatus,
         updatedAt: serverTimestamp(),
       });
-
-      let kasaShiftWarning = "";
-      try {
-        const resBridge = await bridgeLegacyEntryToKasa({
-          businessDate: systemToday,
-          reservationId: reservation.id,
-          idempotencyKey: `rack_ci_pay_${reservation.id}_${lockedRates.lockedDate}_${currency}_${Math.round(numericAmount * 100)}`,
-          entryType: "PAYMENT",
-          code: "CASH_IN",
-          windowNo: 1,
-          amount: numericAmount,
-          currency: currency as KasaCurrency,
-          paymentChannel: "CASH",
-          description: `Check-In Tahsilatı (${reservation.resCode})`,
-          fallbackFxRates: { EUR: lockedRates.EUR, USD: lockedRates.USD, GBP: lockedRates.GBP },
-          actor: {
-            uid: currentUser.uid,
-            email: currentUser.email || "",
-            name: currentUser.displayName || roleCfg.shortLabel,
-            role: resolveKasaRole(currentUserRole),
-          },
-        });
-        if (resBridge.shiftWarning) kasaShiftWarning = ` (${resBridge.shiftWarning})`;
-      } catch (kasaErr) {
-        console.warn("KASA Check-In payment bridge skipped:", kasaErr);
-      }
 
       setRackPaymentDrafts((prev) => ({
         ...prev,
@@ -1494,38 +1493,37 @@ export function usePmsFolioAndRackActions(base: any) {
     const resPath = `reservations/${reservation.id}`;
     setSavingExtraPaymentId(reservation.id);
     try {
+      // Fail-Closed: Önce KASA defterine yaz; hata olursa reservations güncellenmez
+      const resBridge = await bridgeLegacyEntryToKasa({
+        businessDate: systemToday,
+        reservationId: reservation.id,
+        idempotencyKey: `rack_ext_pay_${paymentEntry.id}`,
+        entryType: "PAYMENT",
+        code: "CASH_IN",
+        windowNo: 2,
+        amount: numericAmount,
+        currency: currency as KasaCurrency,
+        paymentChannel: "CASH",
+        description: paymentEntry.serviceNote,
+        fallbackFxRates: { EUR: lockedRates.EUR, USD: lockedRates.USD, GBP: lockedRates.GBP },
+        actor: {
+          uid: currentUser.uid,
+          email: currentUser.email || "",
+          name: currentUser.displayName || roleCfg.shortLabel,
+          role: resolveKasaRole(currentUserRole),
+        },
+      });
+      if (resBridge.shiftWarning) {
+        throw new Error(resBridge.shiftWarning);
+      }
+      const kasaShiftWarning = "";
+
       await updateDoc(doc(db, "reservations", reservation.id), {
         extraCharges: nextCharges,
         paidAmount: nextPaidAmount,
         paymentStatus: nextPaymentStatus,
         updatedAt: serverTimestamp(),
       });
-
-      let kasaShiftWarning = "";
-      try {
-        const resBridge = await bridgeLegacyEntryToKasa({
-          businessDate: systemToday,
-          reservationId: reservation.id,
-          idempotencyKey: `rack_ext_pay_${paymentEntry.id}`,
-          entryType: "PAYMENT",
-          code: "CASH_IN",
-          windowNo: 2,
-          amount: numericAmount,
-          currency: currency as KasaCurrency,
-          paymentChannel: "CASH",
-          description: paymentEntry.serviceNote,
-          fallbackFxRates: { EUR: lockedRates.EUR, USD: lockedRates.USD, GBP: lockedRates.GBP },
-          actor: {
-            uid: currentUser.uid,
-            email: currentUser.email || "",
-            name: currentUser.displayName || roleCfg.shortLabel,
-            role: resolveKasaRole(currentUserRole),
-          },
-        });
-        if (resBridge.shiftWarning) kasaShiftWarning = ` (${resBridge.shiftWarning})`;
-      } catch (kasaErr) {
-        console.warn("KASA Extra payment bridge skipped:", kasaErr);
-      }
 
       setRackExtraPaymentDrafts((prev) => ({
         ...prev,
@@ -1864,6 +1862,31 @@ export function usePmsFolioAndRackActions(base: any) {
     const resPath = `reservations/${reservation.id}`;
     setSavingRackPaymentId(reservation.id);
     try {
+      // Fail-Closed: Önce KASA defterine yaz; hata olursa reservations güncellenmez
+      const resBridge = await bridgeLegacyEntryToKasa({
+        businessDate: systemToday,
+        reservationId: reservation.id,
+        idempotencyKey: `rack_upay_${newUpperPay.id}`,
+        entryType: "PAYMENT",
+        code: "CASH_IN",
+        windowNo: 1,
+        amount: numericAmount,
+        currency: currency as KasaCurrency,
+        paymentChannel: "CASH",
+        description: `Üst Folyo Tahsilatı (${splitId})`,
+        fallbackFxRates: { EUR: lockedRates.EUR, USD: lockedRates.USD, GBP: lockedRates.GBP },
+        actor: {
+          uid: currentUser.uid,
+          email: currentUser.email || "",
+          name: currentUser.displayName || roleCfg.shortLabel,
+          role: resolveKasaRole(currentUserRole),
+        },
+      });
+      if (resBridge.shiftWarning) {
+        throw new Error(resBridge.shiftWarning);
+      }
+      const kasaShiftWarning = "";
+
       await updateDoc(doc(db, "reservations", reservation.id), {
         upperPayments: nextUpperPayments,
         checkInRates: lockedRates,
@@ -1871,32 +1894,6 @@ export function usePmsFolioAndRackActions(base: any) {
         paymentStatus: nextPaymentStatus,
         updatedAt: serverTimestamp(),
       });
-
-      let kasaShiftWarning = "";
-      try {
-        const resBridge = await bridgeLegacyEntryToKasa({
-          businessDate: systemToday,
-          reservationId: reservation.id,
-          idempotencyKey: `rack_upay_${newUpperPay.id}`,
-          entryType: "PAYMENT",
-          code: "CASH_IN",
-          windowNo: 1,
-          amount: numericAmount,
-          currency: currency as KasaCurrency,
-          paymentChannel: "CASH",
-          description: `Üst Folyo Tahsilatı (${splitId})`,
-          fallbackFxRates: { EUR: lockedRates.EUR, USD: lockedRates.USD, GBP: lockedRates.GBP },
-          actor: {
-            uid: currentUser.uid,
-            email: currentUser.email || "",
-            name: currentUser.displayName || roleCfg.shortLabel,
-            role: resolveKasaRole(currentUserRole),
-          },
-        });
-        if (resBridge.shiftWarning) kasaShiftWarning = ` (${resBridge.shiftWarning})`;
-      } catch (kasaErr) {
-        console.warn("KASA Upper payment bridge skipped:", kasaErr);
-      }
 
       setRackUpperPaymentDrafts((prev) => ({
         ...prev,

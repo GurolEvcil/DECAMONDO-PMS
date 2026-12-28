@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:kasa": "tsx --test tests/kasaEdgeCases.test.ts",
-    "test:lifecycle": "tsx --test src/services/__tests__/kasaLifecycleIntegration.test.ts",
+    "test:lifecycle": "tsx --test src/services/__tests__/kasaLifecycleIntegration.test.ts src/services/__tests__/kasaBalanceSync.test.ts",
     "test": "tsx --test tests/kasaEdgeCases.test.ts src/services/__tests__/kasaLifecycleIntegration.test.ts"
   },
   "dependencies": {
