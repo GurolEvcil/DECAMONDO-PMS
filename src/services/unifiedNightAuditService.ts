@@ -160,12 +160,12 @@ export async function validateNightAuditPreconditions(params: {
     },
     {
       id: "no_open_shifts",
-      label: "Açık kasiyer vardiyası bulunmuyor",
-      passed: openShiftsSnap.empty,
+      label: "Günlük kasa (End of Day'de otomatik kapanır)",
+      passed: true,
       detail: openShiftsSnap.empty
-        ? "Tüm vardiyalar kapalı."
-        : `${openShiftsSnap.size} açık vardiya mevcut.`,
-      blocking: true,
+        ? "Açık günlük kasa yok."
+        : `${openShiftsSnap.size} açık günlük kasa gün sonunda otomatik kapatılacak.`,
+      blocking: false,
     },
     {
       id: "due_outs_cleared",
@@ -392,15 +392,47 @@ export async function executeUnifiedNightAudit(
   const closedAt = new Date().toISOString();
   const auditId = createIdempotencyKey("AUD_NA");
 
-  // TEK ATOMİK SAAT İLERLETME (business_dates + pms_settings + end_of_day_logs + kasa_audit_logs)
+  // Gün sonu anında açık günlük kasaları otomatik kapatmak için listele
+  const openShiftsToCloseSnap = await getDocs(
+    query(
+      collection(db, "cashier_shifts"),
+      where("business_date", "==", params.businessDate),
+      where("status", "==", "OPEN")
+    )
+  );
+  const openShiftRefs = openShiftsToCloseSnap.docs.map((d) => ({
+    shiftRef: d.ref,
+    cashierId: String(d.data()?.cashier_id || ""),
+  }));
+
+  // TEK ATOMİK SAAT İLERLETME (business_dates + pms_settings + end_of_day_logs + kasa_audit_logs + açık günlük kasa kapanışı)
   await runTransaction(db, async (tx) => {
     const nextDateRef = doc(db, "business_dates", nextDate);
-    const [curSnap, nextDateSnap] = await Promise.all([
+    const activeLockRefs = openShiftRefs
+      .map((s) => s.cashierId)
+      .filter((uid, idx, arr) => Boolean(uid) && arr.indexOf(uid) === idx)
+      .map((uid) => doc(db, "cashier_active_shifts", uid));
+
+    const [curSnap, nextDateSnap, ...lockSnaps] = await Promise.all([
       tx.get(bDateRef),
       tx.get(nextDateRef),
+      ...activeLockRefs.map((ref) => tx.get(ref)),
     ]);
     if (!curSnap.exists() || curSnap.data()?.status === "CLOSED") {
       throw new Error(`${params.businessDate} iş günü zaten kapatılmış.`);
+    }
+
+    for (const s of openShiftRefs) {
+      tx.update(s.shiftRef, {
+        status: "CLOSED",
+        closed_at: closedAt,
+        drop_envelope_no: `EOD-${params.businessDate}`,
+      });
+    }
+    for (let i = 0; i < lockSnaps.length; i += 1) {
+      if (lockSnaps[i].exists()) {
+        tx.delete(activeLockRefs[i]);
+      }
     }
 
     tx.update(bDateRef, {
