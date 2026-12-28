@@ -1153,9 +1153,127 @@ export interface PostLedgerEntryInput {
   rawPayloadCheck?: Record<string, unknown>;
 }
 
+/**
+ * Gün Sonu kasa sayımı (kasayı kapatmaz): fiilî nakit sayımını teorik bakiyeyle
+ * karşılaştırır. Fark sistem tarafından hesaplanır (elle sıfırlanamaz) ve
+ * kasa_shift_reconciliations + kasa_audit_logs içine append-only yazılır.
+ */
+export async function recordEodCashCount(params: {
+  shiftId: string;
+  countedByCurrency: Partial<Record<KasaCurrency, number>>;
+  varianceReason?: string;
+  actor: KasaActor;
+}): Promise<{ reconciliations: ShiftReconciliation[]; hasVariance: boolean }> {
+  const shiftSnap = await getDoc(doc(db, "cashier_shifts", params.shiftId));
+  if (!shiftSnap.exists()) throw new Error("Günlük kasa kaydı bulunamadı.");
+  const shift = shiftSnap.data() as CashierShift;
+  if (shift.status !== "OPEN") {
+    throw new Error(`Günlük kasa açık değil (${shift.status}).`);
+  }
+  const [entriesSnap, movementsSnap] = await Promise.all([
+    getDocs(query(collection(db, "ledger_entries"), where("shift_id", "==", params.shiftId))),
+    getDocs(query(collection(db, "cash_movements"), where("shift_id", "==", params.shiftId))),
+  ]);
+  const expected = computeShiftTheoreticalCash(
+    shift,
+    entriesSnap.docs.map((d) => d.data() as KasaLedgerEntry),
+    movementsSnap.docs.map((d) => d.data() as CashMovement)
+  );
+
+  const stamp = Date.now();
+  const createdAt = nowIso();
+  const recons: ShiftReconciliation[] = [];
+  let hasVariance = false;
+  for (const cur of KASA_CURRENCIES) {
+    const counted = round2(Number(params.countedByCurrency[cur] ?? 0));
+    const exp = round2(expected.theoreticalCashByCurrency[cur] || 0);
+    const variance = round2(counted - exp);
+    const balanced = Math.abs(variance) < 0.005;
+    if (!balanced) hasVariance = true;
+    recons.push({
+      recon_id: `${shift.shift_id}_EOD${stamp}_CASH_${cur}`,
+      shift_id: shift.shift_id,
+      business_date: shift.business_date,
+      channel_type: "CASH",
+      channel_id: `CASH_${cur}`,
+      currency: cur,
+      denomination_breakdown: null,
+      expected_amount: exp,
+      counted_amount: counted,
+      variance_amount: balanced ? 0 : variance,
+      variance_type: balanced ? "BALANCED" : variance > 0 ? "CASH_OVERAGE" : "CASH_SHORTAGE",
+      variance_reason: balanced ? null : params.varianceReason?.trim() || null,
+      approver_id: null,
+      created_by: params.actor.uid,
+      created_at: createdAt,
+    });
+  }
+  if (hasVariance && !params.varianceReason?.trim()) {
+    throw new Error("Kasa farkı tespit edildi. Fark açıklaması zorunludur.");
+  }
+
+  const batch = writeBatch(db);
+  for (const r of recons) {
+    batch.set(doc(db, "kasa_shift_reconciliations", r.recon_id), r);
+  }
+  const audit = buildAuditDoc({
+    businessDate: shift.business_date,
+    actionType: hasVariance ? "VARIANCE_APPROVAL" : "SHIFT_CLOSE",
+    entityType: "cashier_shifts",
+    entityId: shift.shift_id,
+    actor: params.actor,
+    approverUid: null,
+    afterSnapshot: {
+      eod_cash_count: true,
+      hasVariance,
+      variances: recons
+        .filter((r) => r.variance_type !== "BALANCED")
+        .map((r) => ({ currency: r.currency, type: r.variance_type, amount: r.variance_amount })),
+    },
+    reason: params.varianceReason?.trim() || "Gün sonu kasa sayımı",
+  });
+  batch.set(doc(db, "kasa_audit_logs", audit.log_id), audit);
+  await batch.commit();
+  return { reconciliations: recons, hasVariance };
+}
+
 export async function postLedgerEntryAtomic(
   params: PostLedgerEntryInput
 ): Promise<KasaLedgerEntry> {
+  // Kart (POS / Sanal POS) tahsilatı, misafir folyo penceresindeki borcu aşamaz
+  if (
+    params.entryType === "PAYMENT" &&
+    (params.paymentChannel === "POS_TERMINAL" || params.paymentChannel === "VIRTUAL_POS")
+  ) {
+    const preFolio = await getDoc(doc(db, "folios", params.folioId));
+    if (preFolio.exists() && (preFolio.data() as KasaFolio).folio_type === "GUEST") {
+      const winNo = params.windowNo || params.deptCodes.find((c) => c.code === params.code)?.default_window_no || 1;
+      const winEntries = await getDocs(
+        query(
+          collection(db, "ledger_entries"),
+          where("folio_id", "==", params.folioId),
+          where("window_no", "==", winNo)
+        )
+      );
+      const debtTry = round2(
+        winEntries.docs.reduce((s, d) => s + Number((d.data() as KasaLedgerEntry).base_amount || 0), 0)
+      );
+      const payTry = Math.abs(
+        convertToTryLocked(
+          round2(params.amount),
+          params.currency,
+          params.fxRateOverride && params.fxRateOverride > 0
+            ? round4(params.fxRateOverride)
+            : resolveFxRateValue(params.fxRates, params.businessDate, params.currency, "CB")
+        )
+      );
+      if (payTry > Math.max(0, debtTry) + 0.005) {
+        throw new Error(
+          `Kart tahsilatı (${payTry.toFixed(2)} TL), pencere borcunu (${Math.max(0, debtTry).toFixed(2)} TL) aşamaz.`
+        );
+      }
+    }
+  }
   if (params.rawPayloadCheck) {
     assertNoPciSecrets(params.rawPayloadCheck);
   }
@@ -2772,22 +2890,12 @@ export async function bridgeLegacyEntryToKasa(params: {
 
   let shiftId: string | null = null;
   if (params.entryType === "PAYMENT") {
-    const shiftSnap = await getDocs(
-      query(
-        collection(db, "cashier_shifts"),
-        where("business_date", "==", params.businessDate),
-        where("cashier_id", "==", params.actor.uid),
-        where("status", "==", "OPEN")
-      )
-    );
-    if (shiftSnap.empty) {
-      return {
-        bridged: false,
-        shiftWarning:
-          "Açık kasiyer vardiyası bulunmadığından tahsilat Kasa defterine aktarılmadı; Kasa modülünden vardiya açıp kontrol edin.",
-      };
-    }
-    shiftId = shiftSnap.docs[0].id;
+    const dailyShift = await ensureDailyKasaShift({
+      businessDate: params.businessDate,
+      actor: params.actor,
+      defaultTryFloat: 20000,
+    });
+    shiftId = dailyShift.shift_id;
   }
 
   const fxSnap = await getDocs(

@@ -2973,7 +2973,7 @@ export function usePmsReservationActions(base: any) {
             windowNo: folioBucket === "COMPANY" ? 3 : 2,
             amount: entry.eurAmount ?? Number((getCatalogItemEurPrice(catalogItem) * qty).toFixed(2)),
             currency: "EUR",
-            description: `${catalogItem.category}: ${catalogItem.name} x${qty}`,
+            description: `Oda ${reservation.roomNumber || "-"} · ${catalogItem.category}: ${catalogItem.name} x${qty}`,
             fallbackFxRates: { EUR: eurRate },
             actor: {
               uid: currentUser.uid,

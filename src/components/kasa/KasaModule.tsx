@@ -297,6 +297,7 @@ export default function KasaModule({
           fxRates={fxRates}
           deptCodes={deptCodes}
           onNotify={onNotify}
+          shift={activeDailyShift}
         />
       )}
 
