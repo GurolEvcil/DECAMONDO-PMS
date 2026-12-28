@@ -91,8 +91,10 @@ import {
   ShoppingBag,
   HardHat,
   Percent,
-  Globe
+  Globe,
+  Wallet
 } from "lucide-react";
+import KasaModule from "./components/kasa/KasaModule";
 
 // ============================================================================
 import {
@@ -132,7 +134,8 @@ export type MainModule =
   | "LOST_AND_FOUND"
   | "MINIBAR_POS"
   | "RATE_PLANS"
-  | "CHANNEL_MANAGER";
+  | "CHANNEL_MANAGER"
+  | "KASA";
 
 export type TopBarItemId =
   | MainModule
@@ -1434,6 +1437,7 @@ React.useEffect(() => {
                       "MINIBAR_POS",
                       "RATE_PLANS",
                       "CHANNEL_MANAGER",
+                      "KASA",
                     ].includes(itemId);
 
                     const itemWrapperProps = {
@@ -1477,6 +1481,7 @@ React.useEffect(() => {
                         MINIBAR_POS: { label: "MİNİBAR & POS", icon: <ShoppingBag className="w-3.5 h-3.5 text-emerald-300" /> },
                         RATE_PLANS: { label: "FİYAT & KAMPANYA", icon: <Percent className="w-3.5 h-3.5 text-violet-300" />, count: ratePlans.filter((p) => p.isActive).length },
                         CHANNEL_MANAGER: { label: "KANAL YÖNETİCİSİ", icon: <Globe className="w-3.5 h-3.5 text-indigo-300" />, count: channelConfigs.filter((c) => c.isActive).length },
+                        KASA: { label: "KASA", icon: <Wallet className="w-3.5 h-3.5 text-cyan-300" /> },
                       };
                       const item = cfg[modKey];
                       if (!item) return null;
@@ -2474,6 +2479,28 @@ React.useEffect(() => {
 
             <SettingsPermissionsPanel permissions={rolePermissions} currentUserRole={currentUserRole} canManage={isPrimaryAdmin} auditLogs={auditLogs} onSavePermissions={handleSaveRolePermissions} staffAssignments={staffAssignments} ownerEmail={staffOwnerEmail} onSaveStaffAssignments={async (nextList) => { await setDoc(doc(db, "settings", "roles"), { ownerEmail: staffOwnerEmail, members: nextList, updatedAt: serverTimestamp() }, { merge: true }); setBannerMsg({ type: "info", text: "Personel Google e-posta yetki listesi guncellendi." }); }} />
           </div>
+        )}
+
+        {activeModule === "KASA" && (
+          <KasaModule
+            systemToday={systemToday}
+            formatTrDate={formatTrDate}
+            reservations={resolvedReservations}
+            exchangeRates={{
+              TRY: 1,
+              EUR: exchangeRates.EUR,
+              USD: exchangeRates.USD,
+              GBP: exchangeRates.GBP,
+            }}
+            currentUserUid={currentUser?.uid || ""}
+            currentUserEmail={currentUser?.email || ""}
+            currentUserName={
+              currentUser?.displayName ||
+              currentUser?.email?.split("@")[0] ||
+              "Personel"
+            }
+            currentUserRole={currentUserRole}
+          />
         )}
 
         {/* ================================================================ */}

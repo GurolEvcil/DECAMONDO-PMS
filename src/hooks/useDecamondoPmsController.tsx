@@ -299,6 +299,7 @@ export function useDecamondoPmsController() {
           if (!allItems.includes("RATE_PLANS")) cleaned.col4.push("RATE_PLANS");
           if (!allItems.includes("CHANNEL_MANAGER")) cleaned.col4.push("CHANNEL_MANAGER");
           if (!allItems.includes("AI_ASSISTANT")) cleaned.col1.push("AI_ASSISTANT");
+          if (!allItems.includes("KASA")) cleaned.col5.unshift("KASA");
           return cleaned;
         }
       }
@@ -320,7 +321,7 @@ export function useDecamondoPmsController() {
         "RATE_PLANS",
         "CHANNEL_MANAGER",
       ],
-      col5: ["SHIFT_HANDOVER", "RAPORLAR"],
+      col5: ["KASA", "SHIFT_HANDOVER", "RAPORLAR"],
       col6: ["SETTINGS"],
     };
   });
