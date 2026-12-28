@@ -3,8 +3,8 @@ export type DashboardWidgetId =
   | "calendar_card"
   | "room_status"
   | "tcmb_rates"
-  | "chart_7d"
-  | "chart_weekly"
+  | "istanbul_weather"
+  | "calculator"
   | "current_status"
   | "room_pie"
   | "maintenance_insights";
@@ -30,8 +30,8 @@ export const DASHBOARD_WIDGET_LABELS: Record<DashboardWidgetId, string> = {
   calendar_card: "Tarih Kartı",
   room_status: "Oda Durum Özeti",
   tcmb_rates: "TCMB Döviz Kurları",
-  chart_7d: "7 Günlük Doluluk & ADR",
-  chart_weekly: "Haftalık Doluluk Trendi",
+  istanbul_weather: "İstanbul Hava Durumu",
+  calculator: "Hesap Makinesi",
   current_status: "Şimdiki Durum Tablosu",
   room_pie: "Oda Durumu Grafiği",
   maintenance_insights: "Bakım & Teknik Talepler",
@@ -66,8 +66,8 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardWidgetLayoutItem[] = [
   { id: "room_status", colSpan: 9 },
   { id: "tcmb_rates", colSpan: 3 },
   { id: "room_pie", colSpan: 12 },
-  { id: "chart_7d", colSpan: 6 },
-  { id: "chart_weekly", colSpan: 6 },
+  { id: "istanbul_weather", colSpan: 6 },
+  { id: "calculator", colSpan: 6 },
   { id: "current_status", colSpan: 12 },
   { id: "maintenance_insights", colSpan: 12 },
 ];

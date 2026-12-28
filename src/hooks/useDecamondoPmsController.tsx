@@ -245,7 +245,8 @@ export function useDecamondoPmsController() {
                 (id as string) !== "WHATSAPP_GROUP" &&
                 (id as string) !== "GROUP_RESERVATIONS" &&
                 (id as string) !== "THEME" &&
-                (id as string) !== "LOGOUT"
+                (id as string) !== "LOGOUT" &&
+                (id as string) !== "OCCUPANCY_REPORT"
             );
           const cleaned = {
             col1: stripRemoved(parsed.col1),
@@ -295,7 +296,7 @@ export function useDecamondoPmsController() {
         "RATE_PLANS",
         "CHANNEL_MANAGER",
       ],
-      col5: ["OCCUPANCY_REPORT", "SHIFT_HANDOVER", "RAPORLAR"],
+      col5: ["SHIFT_HANDOVER", "RAPORLAR"],
       col6: ["SETTINGS"],
     };
   });
@@ -1770,7 +1771,7 @@ export function useDecamondoPmsController() {
   });
 
   // TCMB Döviz Kuru Çekme ve Firestore'a Kaydetme Yardımcıları
-    const fetchTcmbRatesFromApi = async (rateTypeOverride?: TcmbRateType) => { const effType = rateTypeOverride || activeRateType; try { const parsed = await fetchTcmbTodayXmlRates(effType); return { rates: parsed.rates, tcmbTable: parsed.tcmbTable, bulletinDate: parsed.bulletinDate || formatTrDate(systemToday), source: "TCMB" }; } catch (err) { return { errorMessage: err instanceof Error ? err.message : "TCMB XML hatasi" }; } };
+    const fetchTcmbRatesFromApi = async (rateTypeOverride?: TcmbRateType) => { const effType = rateTypeOverride || activeRateType; try { const parsed = await fetchTcmbTodayXmlRates(effType); return { rates: parsed.rates, tcmbTable: parsed.tcmbTable, bulletinDate: parsed.bulletinDate || formatTrDate(systemToday), source: parsed.source || "TCMB" }; } catch (err) { return { errorMessage: err instanceof Error ? err.message : "TCMB XML hatasi" }; } };
 
   const persistExchangeRatesToFirestore = async (params: {
     nextRates: ExchangeRatesMap;
