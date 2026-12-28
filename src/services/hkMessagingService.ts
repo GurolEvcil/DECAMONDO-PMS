@@ -13,6 +13,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { getMessagingClientId } from "./ticketMessagingService";
 import {
   HK_CATEGORY_OPTIONS,
   HK_PRIORITY_OPTIONS,
@@ -93,6 +94,8 @@ export function subscribeToHkTickets(
           lastMessageText: String(data.lastMessageText || data.description || ""),
           lastMessageAt: String(data.lastMessageAt || data.createdAt || new Date().toISOString()),
           lastMessageSenderRole: (data.lastMessageSenderRole || "RECEPTION") as TicketSenderRole,
+          lastActorUid: data.lastActorUid ? String(data.lastActorUid) : null,
+          lastActorClientId: data.lastActorClientId ? String(data.lastActorClientId) : null,
         });
       });
       onData(items);
@@ -193,6 +196,8 @@ export async function createHkTicketWithRoomSync(input: {
     lastMessageText: cleanDesc,
     lastMessageAt: nowIso,
     lastMessageSenderRole: input.createdByRole,
+    lastActorUid: auth.currentUser?.uid || null,
+    lastActorClientId: getMessagingClientId(),
     serverUpdatedAt: serverTimestamp(),
   });
 
@@ -257,6 +262,8 @@ export async function sendHkTicketMessage(params: {
     lastMessageText: previewText,
     lastMessageAt: nowIso,
     lastMessageSenderRole: params.senderRole,
+    lastActorUid: auth.currentUser?.uid || null,
+    lastActorClientId: getMessagingClientId(),
     serverUpdatedAt: serverTimestamp(),
   });
 
@@ -310,6 +317,8 @@ export async function resolveHkTicketAndMarkRoomClean(params: {
     lastMessageText: "✅ Temizlendi & Müsait Yapıldı",
     lastMessageAt: nowIso,
     lastMessageSenderRole: "SYSTEM",
+    lastActorUid: auth.currentUser?.uid || null,
+    lastActorClientId: getMessagingClientId(),
     serverUpdatedAt: serverTimestamp(),
   });
 
@@ -379,6 +388,8 @@ export async function syncRoomNoteToHkTicket(params: {
       lastMessageText: params.text,
       lastMessageAt: nowIso,
       lastMessageSenderRole: "RECEPTION",
+      lastActorUid: auth.currentUser?.uid || null,
+      lastActorClientId: getMessagingClientId(),
       serverUpdatedAt: serverTimestamp(),
     });
     batch.set(firstMsgRef, {
@@ -403,6 +414,8 @@ export async function syncRoomNoteToHkTicket(params: {
       lastMessageText: "✅ Oda kartından tamamlandı olarak işaretlendi",
       lastMessageAt: nowIso,
       lastMessageSenderRole: "SYSTEM",
+      lastActorUid: auth.currentUser?.uid || null,
+      lastActorClientId: getMessagingClientId(),
       serverUpdatedAt: serverTimestamp(),
     });
   }

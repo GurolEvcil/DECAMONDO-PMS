@@ -36,10 +36,12 @@ import {
   Reservation,
   HotelRoom,
   RoomCategory,
-  PaymentStatus,  DailyRateLogEntry,
+  PaymentStatus,
+  DailyRateLogEntry,
   RoomPhysicalStatus,
   UserRole,
-  addDaysISO,  normalizeCategoryId,
+  addDaysISO,
+  normalizeCategoryId,
   resolveRoomCategoryId,
   formatTrDate,
   formatForeignCurrencyValue,
@@ -642,9 +644,9 @@ export function ReservationCardModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="reservation-card-modal bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-5xl aspect-[16/9] max-h-[96vh] flex flex-col overflow-hidden resize overflow-auto">
-        <div className="flex items-center justify-between px-4 py-3 bg-[#F3E083] text-slate-950 border-b border-[#cfb444] shrink-0">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-2 sm:p-3">
+      <div className="reservation-card-modal bg-white rounded-xl shadow-2xl border border-slate-300 w-[96vw] max-w-[1440px] max-h-[95vh] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-[#F3E083] text-slate-950 border-b border-[#cfb444] shrink-0">
           <div className="flex items-center gap-2">
             <CalendarPlus className="w-4 h-4 text-[#2e2405]" />
             <h2 className="font-bold text-sm tracking-wide">
@@ -658,9 +660,10 @@ export function ReservationCardModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 flex flex-col gap-3 text-xs overflow-y-auto">
+
+        <form onSubmit={handleSubmit} className="p-3 flex flex-col gap-2.5 text-xs overflow-y-auto">
         {/* PROFILES (Firestore) Hizli Profil Secici */}
-        <div className="relative bg-emerald-950/30 border border-emerald-500/30 rounded-lg p-2.5">
+        <div className="relative bg-emerald-950/30 border border-emerald-500/30 rounded-lg p-2">
           <div className="flex items-center justify-between mb-1">
             <label className="text-[11px] font-bold text-emerald-300 uppercase tracking-wide">
               PROFILES Kayıtlı Profilden Doldur ({pmsProfiles.length} Kayıt)
@@ -797,7 +800,10 @@ export function ReservationCardModal({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
+            <div className="xl:col-span-6 flex flex-col gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="font-bold text-slate-700 flex items-center gap-1 mb-1">
                 <span>Ad *</span>
@@ -849,7 +855,7 @@ export function ReservationCardModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="font-bold text-slate-700 flex items-center gap-1 mb-1">
                 <span>Telefon (Phone)</span>
@@ -876,7 +882,7 @@ export function ReservationCardModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="font-bold text-slate-700 flex items-center gap-1 mb-1">
                 <span>Oda No</span>
@@ -1006,8 +1012,43 @@ export function ReservationCardModal({
             </div>
           </div>
 
+          {mode === "EDIT" &&
+            Boolean(initialData?.roomNumber) &&
+            roomNumber.trim() !== (initialData?.roomNumber || "") && (
+              <div className="p-2.5 rounded-md border border-amber-300 bg-amber-50 flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold text-amber-950 uppercase tracking-wide">
+                    Oda Değişikliği Sebebi ({initialData?.roomNumber} → {roomNumber.trim() || "Havuz"})
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {["Misafir Talebi", "Teknik Arıza", "Temizlik / HK", "Upgrade"].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setRoomChangeReason(preset)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                          roomChangeReason === preset
+                            ? "bg-amber-600 border-amber-700 text-white"
+                            : "bg-white border-amber-300 text-amber-900 hover:bg-amber-100"
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={roomChangeReason}
+                  onChange={(e) => setRoomChangeReason(e.target.value)}
+                  placeholder="Oda değişikliği nedenini yazın (örn: Klima arızası nedeniyle misafir taşındı)..."
+                  className="w-full border border-amber-300 rounded px-2.5 py-1.5 text-xs bg-white text-slate-900 focus:outline-none focus:border-amber-600"
+                />
+              </div>
+            )}
           {/* Kanal, Fiyat Planı & Kurumsal Fatura (Split Folio) Alanları */}
-          <div className="p-2.5 rounded-md border border-slate-200 bg-slate-50/70 grid grid-cols-1 md:grid-cols-4 gap-2">
+          <div className="p-2 rounded-md border border-slate-200 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
               <label className="font-bold text-slate-700 block mb-1 text-[11px]">
                 Satış Kanalı
@@ -1110,41 +1151,23 @@ export function ReservationCardModal({
               />
             </div>
           </div>
-          {mode === "EDIT" &&
-            Boolean(initialData?.roomNumber) &&
-            roomNumber.trim() !== (initialData?.roomNumber || "") && (
-              <div className="p-2.5 rounded-md border border-amber-300 bg-amber-50 flex flex-col gap-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-extrabold text-amber-950 uppercase tracking-wide">
-                    Oda Değişikliği Sebebi ({initialData?.roomNumber} → {roomNumber.trim() || "Havuz"})
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {["Misafir Talebi", "Teknik Arıza", "Temizlik / HK", "Upgrade"].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setRoomChangeReason(preset)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                          roomChangeReason === preset
-                            ? "bg-amber-600 border-amber-700 text-white"
-                            : "bg-white border-amber-300 text-amber-900 hover:bg-amber-100"
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <input
-                  type="text"
-                  maxLength={500}
-                  value={roomChangeReason}
-                  onChange={(e) => setRoomChangeReason(e.target.value)}
-                  placeholder="Oda değişikliği nedenini yazın (örn: Klima arızası nedeniyle misafir taşındı)..."
-                  className="w-full border border-amber-300 rounded px-2.5 py-1.5 text-xs bg-white text-slate-900 focus:outline-none focus:border-amber-600"
-                />
-              </div>
-            )}
+          <div>
+            <label className="font-bold text-slate-700 flex items-center gap-1 mb-1">
+              <StickyNote className="w-3.5 h-3.5 text-slate-500" />
+              Notlar / Serbest Not
+            </label>
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Misafir notları, özel istekler, geliş saati..."
+              className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-slate-50/60 focus:bg-white focus:outline-none focus:border-sky-600 resize-y"
+            />
+          </div>
+
+            </div>
+
+            <div className="xl:col-span-6 flex flex-col gap-2.5">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between mb-1">
               <label className="font-bold text-slate-700 flex items-center gap-1.5">
@@ -1187,7 +1210,7 @@ export function ReservationCardModal({
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="font-bold text-slate-700 block mb-1">Giriş Tarihi *</label>
               <input
@@ -1218,18 +1241,18 @@ export function ReservationCardModal({
           </div>
 
           {/* GECE SAYISI VE GÜNLÜK KONAKLAMA ÜCRETLERİ (EURO €) */}
-          <div className="p-3 rounded-md bg-sky-50 border border-sky-300 flex items-center justify-between text-xs">
+          <div className="px-2.5 py-1.5 rounded-md bg-sky-50 border border-sky-300 flex items-center justify-between text-xs">
             <span className="font-extrabold text-sky-950 uppercase tracking-wide">
               KONAKLAMA SÜRESİ:
             </span>
-            <span className="font-mono font-extrabold text-base text-sky-900 bg-white px-3 py-1 rounded border border-sky-300 shadow-2xs tabular-nums">
+            <span className="font-mono font-extrabold text-sm text-sky-900 bg-white px-2.5 py-0.5 rounded border border-sky-300 shadow-2xs tabular-nums">
               {isDayUseType && nights === 0
                 ? `DAY USE (Aynı Gün) · ${formatTrDate(checkInDate)}`
                 : `${nights} GECE (${formatTrDate(checkInDate)} — ${formatTrDate(checkOutDate)})`}
             </span>
           </div>
 
-          <div className="p-3 rounded-md bg-slate-50 border border-slate-200 flex flex-col gap-2">
+          <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 flex flex-col gap-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-extrabold text-slate-800 text-xs">
                 {isDayUseType
@@ -1251,14 +1274,14 @@ export function ReservationCardModal({
                 </span>
               </div>
             </div>
-            <div className="flex flex-col gap-2 max-h-48 overflow-y-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto">
               {rateEntryKeys.map((rateKey, idx) => {
                 const baseDateISO = extractDailyRateDateISO(rateKey);
                 const val = dailyRatesEUR[rateKey] ?? "";
                 const isExtraRow = rateKey.includes("#");
                 const entryLabel = getDailyRateEntryOrderLabel(rateKey, idx, isDayUseType);
                 return (
-                  <div key={rateKey} className="flex items-center justify-between gap-2 bg-white p-2 rounded border border-slate-200 shadow-2xs">
+                  <div key={rateKey} className="flex items-center justify-between gap-2 bg-white p-1.5 rounded border border-slate-200 shadow-2xs">
                     <div className="flex flex-col">
                       <span className="font-bold text-slate-800 text-[11px]">
                         {entryLabel} ({formatTrDate(baseDateISO)})
@@ -1305,9 +1328,9 @@ export function ReservationCardModal({
             </div>
           </div>
 
-          <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 flex flex-col gap-3">
+          <div className="p-2 rounded-md bg-slate-50 border border-slate-200 flex flex-col gap-2">
             {/* Üst Kısım: Döviz Hesaplama & Tahsilat (Sol) ve Ön Ödeme & Deposit (Sağ) */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-center pb-2.5 border-b border-slate-200">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-center pb-2 border-b border-slate-200">
               <div className="lg:col-span-2 flex flex-col gap-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
                   <span className="font-extrabold text-slate-700">
@@ -1479,18 +1502,7 @@ export function ReservationCardModal({
             )}
           </div>
 
-          <div>
-            <label className="font-bold text-slate-700 flex items-center gap-1 mb-1">
-              <StickyNote className="w-3.5 h-3.5 text-slate-500" />
-              Notlar / Serbest Not
-            </label>
-            <textarea
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Misafir notları, özel istekler, geliş saati..."
-              className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-slate-50/60 focus:bg-white focus:outline-none focus:border-sky-600 resize-y"
-            />
+            </div>
           </div>
 
           {isActiveCancellable && showCancelPanel && (

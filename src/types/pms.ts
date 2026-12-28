@@ -585,6 +585,8 @@ export interface MaintenanceTicket {
   lastMessageText: string;
   lastMessageAt: string;
   lastMessageSenderRole: TicketSenderRole;
+  lastActorUid?: string | null;
+  lastActorClientId?: string | null;
 }
 
 export interface TicketMessage {
@@ -661,6 +663,8 @@ export interface HkTicket {
   lastMessageText: string;
   lastMessageAt: string;
   lastMessageSenderRole: TicketSenderRole;
+  lastActorUid?: string | null;
+  lastActorClientId?: string | null;
 }
 
 export const HK_CATEGORY_OPTIONS: Array<{
