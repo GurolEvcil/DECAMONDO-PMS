@@ -1384,7 +1384,7 @@ export default function DashboardModule({
   };
 
   return (
-    <div className="max-w-7xl mx-auto w-full flex flex-col gap-3 text-xs">
+    <div className="max-w-[1440px] mx-auto w-full flex flex-col gap-3 text-xs">
       {/* DASHBOARD WIDGET YERLEŞİM ARAÇ ÇUBUĞU */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-[var(--pms-card-bg)] border border-slate-300 rounded-[var(--pms-radius)] px-3 py-2 shadow-2xs">
         <div className="flex items-center gap-2 text-[11px] text-slate-600">
