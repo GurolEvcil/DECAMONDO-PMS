@@ -1,3 +1,5 @@
+import { useIsMobileViewport } from "../hooks/useIsMobileViewport";
+import MobileFieldApp from "./mobile/MobileFieldApp";
 import { Download, Plus } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
@@ -21,6 +23,7 @@ export default function PhoneSubscriberPortal({
 }: PhoneSubscriberPortalProps) {
   const [phoneInput, setPhoneInput] = useState("");
   const [subscription, setSubscription] = useState<PhoneSubscription | null>(null);
+  const isMobile = useIsMobileViewport(767);
   const [activeTab, setActiveTab] = useState<"TECH" | "HK">("TECH");
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void> } | null>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
@@ -166,6 +169,19 @@ export default function PhoneSubscriberPortal({
           )}
         </div>
       </div>
+    );
+  }
+
+  if (isMobile) {
+    return (
+      <MobileFieldApp
+        staffName={subscription.name}
+        staffPhone={subscription.phone}
+        staffRole={subscription.role}
+        channels={subscription.channels}
+        rooms={rooms}
+        onLogout={handleLogout}
+      />
     );
   }
 
