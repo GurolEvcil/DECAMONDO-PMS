@@ -165,7 +165,7 @@ export default function MobileFieldApp({
       )}
 
       {/* Ana İçerik */}
-      <main className="flex-1 p-3.5 pb-[88px]">
+      <main className="flex-1 overflow-y-auto p-3.5 pb-[96px]">
         {tab === "ROOMS" ? (
           <MobileRoomsScreen
             rooms={rooms}
