@@ -237,3 +237,31 @@ html, body, #root {
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* Mobil Saha Uygulaması Büyük Ölçek & Okunabilirlik (< 768px, masaüstünü etkilemez) */
+@media (max-width: 767px) {
+  html:has(.mobile-app-shell) {
+    font-size: 20px !important;
+  }
+  .mobile-app-shell {
+    font-size: 1rem !important;
+    line-height: 1.45 !important;
+  }
+  .mobile-app-shell [class*="text-[9px]"],
+  .mobile-app-shell [class*="text-[10px]"],
+  .mobile-app-shell [class*="text-[11px]"],
+  .mobile-app-shell .text-xs {
+    font-size: 0.85rem !important;
+    line-height: 1.35 !important;
+  }
+  .mobile-app-shell .text-sm {
+    font-size: 0.95rem !important;
+  }
+  .mobile-app-shell button {
+    min-height: 48px;
+  }
+  .mobile-app-shell nav button {
+    min-height: 62px !important;
+    font-size: 0.85rem !important;
+  }
+}
