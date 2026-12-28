@@ -443,7 +443,7 @@ export function InhouseRackView({ ctx }: { ctx: PmsControllerCtx }) {
                             movingRes.checkIn < other.checkOut &&
                             other.checkIn < movingRes.checkOut
                         ) : null;
-                        const isOutOfOrderOrClosed = room.physicalStatus === "OUT_OF_ORDER" || room.physicalStatus === "CLOSED_TO_SALES";
+                        const isOutOfOrderOrClosed = room.physicalStatus === "OUT_OF_ORDER" || room.physicalStatus === "OUT_OF_SERVICE" || room.physicalStatus === "CLOSED_TO_SALES" || Boolean(room.isDirty);
                         const isDirtyRoom = Boolean(room.isDirty);
                         const isInvalidTarget = isDragActive && (isSameRoom || Boolean(roomBlockConflict) || isOutOfOrderOrClosed || isDirtyRoom);
                         const isValidTarget = isDragActive && !isInvalidTarget;

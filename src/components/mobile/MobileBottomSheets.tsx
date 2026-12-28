@@ -55,10 +55,12 @@ export function MobileRoomStatusSheet({
     setBusy(true);
     try {
       const sourceDept: TriDepartment = normalizeDepartment(actorRole);
+      const effectivePhysicalStatus =
+        isDirty && physicalStatus === "AVAILABLE" ? "CLOSED_TO_SALES" : physicalStatus;
       await updateDoc(doc(db, "rooms", room.roomNumber), {
         isDirty,
-        physicalStatus,
-        physicalStatusReason: reason.trim(),
+        physicalStatus: effectivePhysicalStatus,
+        physicalStatusReason: reason.trim() || (isDirty ? "Housekeeping tarafından kirli / kapalı" : ""),
         updatedAt: serverTimestamp(),
       });
 
@@ -267,13 +269,11 @@ export function MobileCrossTicketSheet({
         updatedAt: new Date().toISOString(),
       });
 
-      if (closeToSales) {
-        await updateDoc(doc(db, "rooms", roomNumber), {
-          physicalStatus: "OUT_OF_ORDER",
-          physicalStatusReason: desc,
-          updatedAt: serverTimestamp(),
-        });
-      }
+      await updateDoc(doc(db, "rooms", roomNumber), {
+        physicalStatus: closeToSales ? "OUT_OF_ORDER" : "CLOSED_TO_SALES",
+        physicalStatusReason: desc,
+        updatedAt: serverTimestamp(),
+      });
 
       const notifId = `cdn_${id}`;
       await setDoc(doc(db, "cross_dept_notifications", notifId), {
