@@ -2890,22 +2890,12 @@ export async function bridgeLegacyEntryToKasa(params: {
 
   let shiftId: string | null = null;
   if (params.entryType === "PAYMENT") {
-    const shiftSnap = await getDocs(
-      query(
-        collection(db, "cashier_shifts"),
-        where("business_date", "==", params.businessDate),
-        where("cashier_id", "==", params.actor.uid),
-        where("status", "==", "OPEN")
-      )
-    );
-    if (shiftSnap.empty) {
-      return {
-        bridged: false,
-        shiftWarning:
-          "Açık kasiyer vardiyası bulunmadığından tahsilat Kasa defterine aktarılmadı; Kasa modülünden vardiya açıp kontrol edin.",
-      };
-    }
-    shiftId = shiftSnap.docs[0].id;
+    const dailyShift = await ensureDailyKasaShift({
+      businessDate: params.businessDate,
+      actor: params.actor,
+      defaultTryFloat: 20000,
+    });
+    shiftId = dailyShift.shift_id;
   }
 
   const fxSnap = await getDocs(
