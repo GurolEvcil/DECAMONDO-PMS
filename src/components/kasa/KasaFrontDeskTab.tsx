@@ -1,3 +1,6 @@
+import AgencyAdvanceModal from "./AgencyAdvanceModal";
+import DepositReceiptModal from "./DepositReceiptModal";
+import type { DepositReceiptData } from "../../types/crm";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownLeft,
@@ -91,6 +94,8 @@ export default function KasaFrontDeskTab({
 }: KasaFrontDeskTabProps) {
   const [activeAction, setActiveAction] = useState<QuickKasaAction>("PAID_OUT");
   const [busy, setBusy] = useState(false);
+  const [agencyModalOpen, setAgencyModalOpen] = useState(false);
+  const [activeReceipt, setActiveReceipt] = useState<DepositReceiptData | null>(null);
 
   // Paid-Out (Misafir adına nakit çıkış)
   const [poTargetKey, setPoTargetKey] = useState("");
@@ -446,6 +451,26 @@ export default function KasaFrontDeskTab({
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setAgencyModalOpen(true)}
+          className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-400/40 text-xs font-extrabold cursor-pointer"
+        >
+          + Acenta / Kurumsal Avans Al (340.02)
+        </button>
+      </div>
+      <AgencyAdvanceModal
+        open={agencyModalOpen}
+        businessDate={businessDate}
+        shiftId={myOpenShift?.shift_id || null}
+        fxRates={fxRates}
+        actor={actor}
+        onClose={() => setAgencyModalOpen(false)}
+        onReceiptReady={(r) => setActiveReceipt(r)}
+        onNotify={onNotify}
+      />
+      <DepositReceiptModal receipt={activeReceipt} onClose={() => setActiveReceipt(null)} />
       {/* Üst Kasa Bakiye Kartları — Her zaman görünür, gizleme / zarf / vardiya açma yok */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {KASA_CURRENCIES.map((cur) => {

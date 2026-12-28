@@ -274,6 +274,8 @@ export default function GuestCrmModule({
             row.familyName,
             row.roomNumber || "",
             row.passportOrIdNumber,
+            row.phone,
+            row.email,
             row.nationality,
             row.checkIn,
             row.checkOut,
@@ -393,6 +395,8 @@ export default function GuestCrmModule({
       "CİNSİYET",
       "UYRUK",
       "PASSPORT / ID NO",
+      "TELEFON",
+      "E-MAIL",
       "ODA NO",
       "REZERVASYON NO",
       "GİRİŞ TARİHİ",
@@ -413,6 +417,8 @@ export default function GuestCrmModule({
           row.gender || "—",
           row.nationality || "—",
           row.passportOrIdNumber || "—",
+          row.phone || "—",
+          row.email || "—",
           row.roomNumber || "—",
           row.resCode || row.reservationId,
           formatIsoDateDdMmYyyy(row.checkIn),
@@ -960,6 +966,7 @@ export default function GuestCrmModule({
                     </th>
                     <th className="py-2.5 px-3">
                       {renderSortHeader("passportOrIdNumber", "PASSPORT / ID NO")}
+                      <th className="px-3 py-2.5 text-left font-extrabold text-[10px] uppercase tracking-wide text-slate-600">İLETİŞİM (TEL / E-MAIL)</th>
                     </th>
                     <th className="py-2.5 px-3">
                       {renderSortHeader("roomNumber", "ODA NO")}
@@ -1588,6 +1595,34 @@ export default function GuestCrmModule({
                     </div>
                     <div className="font-mono font-extrabold text-indigo-950 text-sm mt-0.5">
                       {detailRow.passportOrIdNumber || "—"}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                    <div className="text-[10px] font-extrabold text-emerald-700 uppercase">
+                      TELEFON NUMARASI
+                    </div>
+                    <div className="font-mono font-bold text-emerald-950 text-sm mt-0.5">
+                      {detailRow.phone ? (
+                        <a href={`tel:${detailRow.phone}`} className="hover:underline">
+                          {detailRow.phone}
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-sky-50 border border-sky-200">
+                    <div className="text-[10px] font-extrabold text-sky-700 uppercase">
+                      E-MAIL ADRESİ
+                    </div>
+                    <div className="font-mono font-bold text-sky-950 text-sm mt-0.5 break-all">
+                      {detailRow.email ? (
+                        <a href={`mailto:${detailRow.email}`} className="hover:underline">
+                          {detailRow.email}
+                        </a>
+                      ) : (
+                        "—"
+                      )}
                     </div>
                   </div>
                 </div>

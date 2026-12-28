@@ -455,6 +455,8 @@ export interface StayGuestProfileRow {
   gender: "MALE" | "FEMALE" | "";
   nationality: string;
   passportOrIdNumber: string;
+  phone: string;
+  email: string;
   isFallbackPrimaryGuest: boolean;
 }
 
@@ -470,6 +472,8 @@ export function extractStayGuestProfileRows<
     checkOut: string;
     nights: number;
     lifecycle: string;
+    phone?: string;
+    email?: string;
     guests?: RoomGuestProfile[];
   },
 >(reservations: T[]): StayGuestProfileRow[] {
@@ -515,6 +519,8 @@ export function extractStayGuestProfileRows<
           gender: g.gender === "MALE" || g.gender === "FEMALE" ? g.gender : "",
           nationality: (g.nationality || "").trim(),
           passportOrIdNumber: (g.passportOrIdNumber || "").trim(),
+          phone: String((g as unknown as { phone?: string }).phone || res.phone || "").trim(),
+          email: String((g as unknown as { email?: string }).email || res.email || "").trim(),
           isFallbackPrimaryGuest: false,
         });
       });
@@ -538,6 +544,8 @@ export function extractStayGuestProfileRows<
         gender: "",
         nationality: "",
         passportOrIdNumber: "",
+        phone: String(res.phone || "").trim(),
+        email: String(res.email || "").trim(),
         isFallbackPrimaryGuest: true,
       });
     }
