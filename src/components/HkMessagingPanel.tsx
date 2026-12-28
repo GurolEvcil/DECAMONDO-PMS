@@ -271,14 +271,14 @@ export default function HkMessagingPanel({
   }, [selectedItem, liveRoomForSelected]);
 
   return (
-    <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-indigo-200 dark:border-zinc-800 shadow-sm overflow-hidden">
-      <div className="px-4 py-3 bg-indigo-950 text-white flex flex-wrap items-center justify-between gap-2">
+    <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-[#90B780]/80 dark:border-zinc-800 shadow-sm overflow-hidden">
+      <div className="px-4 py-3 bg-[#90B780] text-slate-950 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-indigo-500 text-white flex items-center justify-center">
+          <div className="w-8 h-8 rounded-xl bg-[#1f3a18] text-[#90B780] flex items-center justify-center">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#1f3a18]/80">
               Resepsiyon &amp; Housekeeping &amp; Teknik Çapraz Senkron Kanalı
             </div>
             <h3 className="text-sm font-extrabold">
@@ -291,8 +291,8 @@ export default function HkMessagingPanel({
           <span
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
               isOnline
-                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                ? "bg-white/70 text-slate-900 border border-[#6d945e]/50"
+                : "bg-amber-200/90 text-amber-950 border border-amber-500/50"
             }`}
           >
             {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
@@ -301,7 +301,7 @@ export default function HkMessagingPanel({
           <button
             type="button"
             onClick={() => setIsCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1f3a18] hover:bg-[#2a4d21] text-white text-xs font-extrabold cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Yeni Housekeeping Görevi</span>
@@ -309,13 +309,13 @@ export default function HkMessagingPanel({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[480px] max-h-[640px]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 h-[560px] lg:h-[600px] overflow-hidden">
         <div
-          className={`lg:col-span-4 border-r border-slate-200 dark:border-zinc-800 flex flex-col bg-slate-50/70 dark:bg-zinc-900/50 ${
+          className={`lg:col-span-4 border-r border-slate-200 dark:border-zinc-800 flex flex-col min-h-0 h-full overflow-hidden bg-slate-50/70 dark:bg-zinc-900/50 ${
             selectedItem ? "hidden lg:flex" : "flex"
           }`}
         >
-          <div className="p-2.5 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-1.5">
+          <div className="shrink-0 p-2.5 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-1.5">
             {(
               [
                 { id: "ACTIVE", label: `Açık (${activeCount})` },
@@ -329,7 +329,7 @@ export default function HkMessagingPanel({
                 onClick={() => setStatusFilter(tab.id)}
                 className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-extrabold cursor-pointer transition ${
                   statusFilter === tab.id
-                    ? "bg-indigo-600 text-white"
+                    ? "bg-[#90B780] text-slate-950 border border-[#6d945e]"
                     : "bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700"
                 }`}
               >
@@ -338,7 +338,7 @@ export default function HkMessagingPanel({
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70 dark:divide-zinc-800">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-slate-200/70 dark:divide-zinc-800">
             {filteredItems.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500">
                 Bu filtrede aktif bildirim bulunmuyor.
@@ -364,7 +364,7 @@ export default function HkMessagingPanel({
                     onClick={() => setSelectedKey(itemKey)}
                     className={`w-full text-left p-3 transition cursor-pointer ${
                       active
-                        ? "bg-indigo-50 dark:bg-indigo-950/30 border-l-4 border-l-indigo-600"
+                        ? "bg-[#90B780]/25 dark:bg-[#90B780]/20 border-l-4 border-l-[#6d945e]"
                         : "hover:bg-white dark:hover:bg-zinc-800/60"
                     }`}
                   >
@@ -381,8 +381,8 @@ export default function HkMessagingPanel({
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                           item.kind === "HK"
-                            ? "bg-indigo-100 text-indigo-800"
-                            : "bg-amber-100 text-amber-900"
+                            ? "bg-[#90B780]/35 text-[#1f3a18]"
+                            : "bg-[#B7E6EC]/70 text-[#0f333b]"
                         }`}
                       >
                         {item.kind === "HK" ? (
@@ -424,20 +424,20 @@ export default function HkMessagingPanel({
         </div>
 
         <div
-          className={`lg:col-span-8 flex flex-col bg-[#efeae2] dark:bg-zinc-950 ${
+          className={`lg:col-span-8 flex flex-col min-h-0 h-full overflow-hidden bg-[#efeae2] dark:bg-zinc-950 ${
             !selectedItem ? "hidden lg:flex" : "flex"
           }`}
         >
           {!selectedItem ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-500">
-              <Sparkles className="w-10 h-10 text-indigo-400 mb-2" />
+              <Sparkles className="w-10 h-10 text-[#6d945e] mb-2" />
               <div className="text-sm font-bold">
                 Bir oda kanalı seçin veya yeni Housekeeping görevi açın
               </div>
             </div>
           ) : (
             <>
-              <div className="bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="shrink-0 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -451,14 +451,14 @@ export default function HkMessagingPanel({
                       <span className="text-sm font-black text-slate-900 dark:text-white">
                         Oda {selectedItem.raw.roomNumber} • {selectedItem.raw.occupancyLabel}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-[11px] font-mono font-bold text-indigo-700">
+                      <span className="px-2 py-0.5 rounded-md bg-[#90B780]/30 text-[11px] font-mono font-bold text-[#1f3a18]">
                         #{selectedItem.raw.ticketCode}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
                           selectedItem.kind === "HK"
-                            ? "bg-indigo-600 text-white"
-                            : "bg-amber-500 text-slate-950"
+                            ? "bg-[#90B780] text-slate-950"
+                            : "bg-[#B7E6EC] text-slate-950"
                         }`}
                       >
                         {selectedItem.kind === "HK" ? "HOUSEKEEPING" : "TEKNİK SERVİS"}
@@ -480,7 +480,7 @@ export default function HkMessagingPanel({
                       <span>Tamamlandı</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-indigo-600 text-white">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-[#90B780] text-slate-950">
                       <span>{selectedItem.raw.status === "IN_PROGRESS" ? "İşlemde" : "Açık"}</span>
                     </span>
                   )}
@@ -488,7 +488,7 @@ export default function HkMessagingPanel({
               </div>
 
               <div
-                className={`px-3.5 py-1.5 text-xs font-extrabold flex flex-wrap items-center justify-between gap-2 border-b ${
+                className={`shrink-0 px-3.5 py-1.5 text-xs font-extrabold flex flex-wrap items-center justify-between gap-2 border-b ${
                   liveRoomForSelected?.physicalStatus === "OUT_OF_ORDER"
                     ? "bg-rose-600 text-white border-rose-700"
                     : liveRoomForSelected?.isDirty
@@ -539,7 +539,7 @@ export default function HkMessagingPanel({
                 )}
               </div>
 
-              <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 max-h-[360px]">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-2.5">
                 {messages.map((m) => {
                   const isMine = m.senderRole === currentUserRole;
                   const isSystem = m.senderRole === "SYSTEM";
@@ -579,7 +579,7 @@ export default function HkMessagingPanel({
                         </div>
                         {m.text && <div className="whitespace-pre-wrap">{m.text}</div>}
                         {m.audioNoteLabel && (
-                          <div className="mt-1 px-2 py-1 rounded-lg bg-indigo-100/80 text-indigo-900 text-[11px] font-bold">
+                          <div className="mt-1 px-2 py-1 rounded-lg bg-[#90B780]/25 text-[#1f3a18] text-[11px] font-bold">
                             🎙️ {m.audioNoteLabel}
                           </div>
                         )}
@@ -613,7 +613,7 @@ export default function HkMessagingPanel({
 
               <form
                 onSubmit={handleSendMessage}
-                className="bg-white dark:bg-zinc-900 border-t border-slate-200 dark:border-zinc-800 p-2.5 flex flex-col gap-2"
+                className="shrink-0 bg-white dark:bg-zinc-900 border-t border-slate-200 dark:border-zinc-800 p-2.5 flex flex-col gap-2"
               >
                 {draftImage && (
                   <div className="relative inline-block self-start">
@@ -654,12 +654,12 @@ export default function HkMessagingPanel({
                     value={draftText}
                     onChange={(e) => setDraftText(e.target.value)}
                     placeholder="Oda temizliği / arıza mesajı yazın..."
-                    className="flex-1 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="flex-1 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6d945e]"
                   />
                   <button
                     type="submit"
                     disabled={isSending || (!draftText.trim() && !draftImage)}
-                    className="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                    className="w-9 h-9 rounded-xl bg-[#90B780] hover:bg-[#7da66c] disabled:opacity-40 text-slate-950 flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
                   </button>

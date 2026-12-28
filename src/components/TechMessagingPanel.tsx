@@ -274,14 +274,14 @@ export default function TechMessagingPanel({
   }, [selectedItem, liveRoomForSelected]);
 
   return (
-    <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-slate-200 dark:border-zinc-800 shadow-sm overflow-hidden">
-      <div className="px-4 py-3 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+    <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-[#6cbac6]/80 dark:border-zinc-800 shadow-sm overflow-hidden">
+      <div className="px-4 py-3 bg-[#B7E6EC] text-slate-950 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-xl bg-[#0f333b] text-[#B7E6EC] flex items-center justify-center">
             <MessageSquare className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#0f333b]/80">
               Resepsiyon &amp; Teknik Servis &amp; Housekeeping Çapraz Senkron Kanalı
             </div>
             <h3 className="text-sm font-extrabold">
@@ -294,8 +294,8 @@ export default function TechMessagingPanel({
           <span
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
               isOnline
-                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                ? "bg-white/75 text-slate-900 border border-[#6cbac6]/60"
+                : "bg-amber-200/90 text-amber-950 border border-amber-500/50"
             }`}
           >
             {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
@@ -304,7 +304,7 @@ export default function TechMessagingPanel({
           <button
             type="button"
             onClick={() => setIsCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0f333b] hover:bg-[#174854] text-white text-xs font-extrabold cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Yeni Arıza Bildirimi</span>
@@ -312,13 +312,13 @@ export default function TechMessagingPanel({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[520px] max-h-[680px]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 h-[560px] lg:h-[600px] overflow-hidden">
         <div
-          className={`lg:col-span-4 border-r border-slate-200 dark:border-zinc-800 flex flex-col bg-slate-50/70 dark:bg-zinc-900/50 ${
+          className={`lg:col-span-4 border-r border-slate-200 dark:border-zinc-800 flex flex-col min-h-0 h-full overflow-hidden bg-slate-50/70 dark:bg-zinc-900/50 ${
             selectedItem ? "hidden lg:flex" : "flex"
           }`}
         >
-          <div className="p-2.5 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-1.5">
+          <div className="shrink-0 p-2.5 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-1.5">
             {(
               [
                 { id: "ACTIVE", label: `Açık (${activeCount})` },
@@ -332,7 +332,7 @@ export default function TechMessagingPanel({
                 onClick={() => setStatusFilter(tab.id)}
                 className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-extrabold cursor-pointer transition ${
                   statusFilter === tab.id
-                    ? "bg-slate-900 text-white"
+                    ? "bg-[#B7E6EC] text-slate-950 border border-[#6cbac6]"
                     : "bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700"
                 }`}
               >
@@ -341,7 +341,7 @@ export default function TechMessagingPanel({
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70 dark:divide-zinc-800">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-slate-200/70 dark:divide-zinc-800">
             {filteredItems.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500">
                 Bu filtrede aktif bildirim bulunmuyor.
@@ -367,7 +367,7 @@ export default function TechMessagingPanel({
                     onClick={() => setSelectedKey(itemKey)}
                     className={`w-full text-left p-3 transition cursor-pointer ${
                       active
-                        ? "bg-amber-50 dark:bg-amber-950/30 border-l-4 border-l-amber-500"
+                        ? "bg-[#B7E6EC]/35 dark:bg-[#B7E6EC]/20 border-l-4 border-l-[#3b9aa8]"
                         : "hover:bg-white dark:hover:bg-zinc-800/60"
                     }`}
                   >
@@ -384,8 +384,8 @@ export default function TechMessagingPanel({
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                           item.kind === "TECH"
-                            ? "bg-amber-100 text-amber-900"
-                            : "bg-indigo-100 text-indigo-800"
+                            ? "bg-[#B7E6EC]/70 text-[#0f333b]"
+                            : "bg-[#90B780]/35 text-[#1f3a18]"
                         }`}
                       >
                         {item.kind === "TECH" ? (
@@ -433,20 +433,20 @@ export default function TechMessagingPanel({
         </div>
 
         <div
-          className={`lg:col-span-8 flex flex-col bg-[#efeae2] dark:bg-zinc-950 ${
+          className={`lg:col-span-8 flex flex-col min-h-0 h-full overflow-hidden bg-[#efeae2] dark:bg-zinc-950 ${
             !selectedItem ? "hidden lg:flex" : "flex"
           }`}
         >
           {!selectedItem ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-500">
-              <Wrench className="w-10 h-10 text-slate-400 mb-2" />
+              <Wrench className="w-10 h-10 text-[#3b9aa8] mb-2" />
               <div className="text-sm font-bold">
                 Bir oda arıza kanalı seçin veya yeni bildirim açın
               </div>
             </div>
           ) : (
             <>
-              <div className="bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="shrink-0 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -460,14 +460,14 @@ export default function TechMessagingPanel({
                       <span className="text-sm font-black text-slate-900 dark:text-white">
                         Oda {selectedItem.raw.roomNumber} • {selectedItem.raw.occupancyLabel}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-[11px] font-mono font-bold text-slate-600 dark:text-zinc-300">
+                      <span className="px-2 py-0.5 rounded-md bg-[#B7E6EC]/40 dark:bg-zinc-800 text-[11px] font-mono font-bold text-[#0f333b] dark:text-zinc-300">
                         #{selectedItem.raw.ticketCode}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
                           selectedItem.kind === "TECH"
-                            ? "bg-amber-500 text-slate-950"
-                            : "bg-indigo-600 text-white"
+                            ? "bg-[#B7E6EC] text-slate-950"
+                            : "bg-[#90B780] text-slate-950"
                         }`}
                       >
                         {selectedItem.kind === "TECH" ? "TEKNİK SERVİS" : "HOUSEKEEPING"}
@@ -489,7 +489,7 @@ export default function TechMessagingPanel({
                       <span>Çözüldü</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-slate-950">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-[#B7E6EC] text-slate-950">
                       <span>{selectedItem.raw.status === "IN_PROGRESS" ? "İşlemde" : "Açık"}</span>
                     </span>
                   )}
@@ -497,10 +497,10 @@ export default function TechMessagingPanel({
               </div>
 
               <div
-                className={`px-3.5 py-1.5 text-xs font-extrabold flex flex-wrap items-center justify-between gap-2 border-b ${
+                className={`shrink-0 px-3.5 py-1.5 text-xs font-extrabold flex flex-wrap items-center justify-between gap-2 border-b ${
                   liveRoomForSelected?.physicalStatus === "OUT_OF_ORDER"
                     ? "bg-rose-600 text-white border-rose-700"
-                    : "bg-indigo-600 text-white border-indigo-700"
+                    : "bg-[#B7E6EC] text-slate-950 border-[#6cbac6]"
                 }`}
               >
                 <div className="flex items-center gap-1.5">
@@ -550,7 +550,7 @@ export default function TechMessagingPanel({
                 )}
               </div>
 
-              <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 max-h-[380px]">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-2.5">
                 {messages.map((m) => {
                   const isMine = m.senderRole === currentUserRole;
                   const isSystem = m.senderRole === "SYSTEM";
@@ -590,7 +590,7 @@ export default function TechMessagingPanel({
                         </div>
                         {m.text && <div className="whitespace-pre-wrap">{m.text}</div>}
                         {m.audioNoteLabel && (
-                          <div className="mt-1 px-2 py-1 rounded-lg bg-amber-100/80 text-amber-900 text-[11px] font-bold">
+                          <div className="mt-1 px-2 py-1 rounded-lg bg-[#B7E6EC]/45 text-[#0f333b] text-[11px] font-bold">
                             🎙️ {m.audioNoteLabel}
                           </div>
                         )}
@@ -624,7 +624,7 @@ export default function TechMessagingPanel({
 
               <form
                 onSubmit={handleSendMessage}
-                className="bg-white dark:bg-zinc-900 border-t border-slate-200 dark:border-zinc-800 p-2.5 flex flex-col gap-2"
+                className="shrink-0 bg-white dark:bg-zinc-900 border-t border-slate-200 dark:border-zinc-800 p-2.5 flex flex-col gap-2"
               >
                 {draftImage && (
                   <div className="relative inline-block self-start">
@@ -665,12 +665,12 @@ export default function TechMessagingPanel({
                     value={draftText}
                     onChange={(e) => setDraftText(e.target.value)}
                     placeholder="Oda arızasıyla ilgili mesaj veya not yazın..."
-                    className="flex-1 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="flex-1 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6cbac6]"
                   />
                   <button
                     type="submit"
                     disabled={isSending || (!draftText.trim() && !draftImage)}
-                    className="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                    className="w-9 h-9 rounded-xl bg-[#B7E6EC] hover:bg-[#9bd9e2] disabled:opacity-40 text-slate-950 flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
                   </button>

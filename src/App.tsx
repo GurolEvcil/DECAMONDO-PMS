@@ -1348,10 +1348,32 @@ React.useEffect(() => {
                 type="button"
                 onClick={() => { if (isPrimaryAdmin) setIsProfileModalOpen(true); }}
                 title={isPrimaryAdmin ? "Kullanıcı profilini değiştir" : undefined}
-                className={`flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-md px-2.5 py-1 ${isPrimaryAdmin ? "hover:bg-slate-700 cursor-pointer" : ""}`}
+                className={`flex items-center gap-1.5 bg-slate-900/90 border rounded-md px-2.5 py-1 ${
+                  currentUserRole === "HOUSEKEEPING"
+                    ? "border-[#90B780]"
+                    : currentUserRole === "TECHNICIAN"
+                      ? "border-[#B7E6EC]"
+                      : "border-[#F3E083]/70"
+                } ${isPrimaryAdmin ? "hover:bg-slate-800 cursor-pointer" : ""}`}
               >
-                <UserCog className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="text-xs font-extrabold text-amber-300">
+                <UserCog
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    currentUserRole === "HOUSEKEEPING"
+                      ? "text-[#90B780]"
+                      : currentUserRole === "TECHNICIAN"
+                        ? "text-[#B7E6EC]"
+                        : "text-[#F3E083]"
+                  }`}
+                />
+                <span
+                  className={`text-xs font-extrabold ${
+                    currentUserRole === "HOUSEKEEPING"
+                      ? "text-[#90B780]"
+                      : currentUserRole === "TECHNICIAN"
+                        ? "text-[#B7E6EC]"
+                        : "text-[#F3E083]"
+                  }`}
+                >
                   {USER_ROLES[currentUserRole]?.label || currentUserRole}
                 </span>
               </button>
@@ -1464,6 +1486,25 @@ React.useEffect(() => {
                       const item = cfg[modKey];
                       if (!item) return null;
                       const isActive = activeModule === modKey;
+                      const isResDept = [
+                        "DASHBOARD",
+                        "RESERVATION",
+                        "ARRIVALS",
+                        "INHOUSE_RACK",
+                        "DUE_OUTS",
+                        "CHECKED_OUT",
+                        "ROOM_CHANGE",
+                        "RATE_PLANS",
+                        "CHANNEL_MANAGER",
+                      ].includes(modKey);
+                      const activeBtnClass =
+                        modKey === "HOUSEKEEPING"
+                          ? "bg-[#90B780] text-slate-950 [&_svg]:!text-slate-950 border border-[#6d945e] shadow-xs"
+                          : modKey === "TEKNIK_SERVIS"
+                            ? "bg-[#B7E6EC] text-slate-950 [&_svg]:!text-slate-950 border border-[#6cbac6] shadow-xs"
+                            : isResDept
+                              ? "bg-[#F3E083] text-slate-950 [&_svg]:!text-slate-950 border border-[#cfb444] shadow-xs"
+                              : "bg-[var(--pms-accent)] text-white shadow-xs";
                       return (
                         <div key={itemId} {...itemWrapperProps}>
                           <button
@@ -1471,7 +1512,7 @@ React.useEffect(() => {
                             onClick={() => handleModuleChange(modKey)}
                             className={`w-full flex items-center justify-between px-2.5 py-2.5 rounded-[var(--pms-radius)] text-xs font-bold whitespace-nowrap transition-all duration-150 ease-out active:scale-[0.97] cursor-pointer ${
                               isActive
-                                ? "bg-[var(--pms-accent)] text-white shadow-xs"
+                                ? activeBtnClass
                                 : "bg-white/10 text-slate-200 hover:text-white hover:bg-white/20 border border-white/10"
                             }`}
                           >
@@ -1516,7 +1557,7 @@ React.useEffect(() => {
                             <button
                               type="button"
                               onClick={() => setResModal({ isOpen: true, mode: "CREATE", target: null })}
-                              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold tracking-wide whitespace-nowrap shadow-xs cursor-pointer"
+                              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-md bg-[#F3E083] hover:bg-[#ebd368] text-slate-950 border border-[#cfb444] text-xs font-extrabold tracking-wide whitespace-nowrap shadow-xs cursor-pointer"
                             >
                               <Plus className="w-4 h-4" />
                               <span>YENİ REZERVASYON</span>
@@ -1732,9 +1773,9 @@ React.useEffect(() => {
 
           return (
             <div className="flex flex-col gap-4">
-              <div className="bg-slate-900 text-white rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+              <div className="bg-[#B7E6EC] text-slate-950 border border-[#6cbac6] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#0f333b]/80">
                     Teknik Servis Departmanı
                   </div>
                   <h2 className="text-base font-extrabold">
@@ -1742,10 +1783,10 @@ React.useEffect(() => {
                   </h2>
                 </div>
                 <div className="flex items-center gap-2 text-xs font-mono font-bold">
-                  <span className="px-2.5 py-1 rounded-md bg-sky-500/20 border border-sky-400/30 text-sky-200">
+                  <span className="px-2.5 py-1 rounded-md bg-[#0f333b] text-[#B7E6EC]">
                     Açık Talep: {techRequestEntries.length}
                   </span>
-                  <span className="px-2.5 py-1 rounded-md bg-rose-500/20 border border-rose-400/30 text-rose-200">
+                  <span className="px-2.5 py-1 rounded-md bg-rose-600 text-white">
                     OOO / Kapalı Oda: {blockedRooms.length}
                   </span>
                 </div>

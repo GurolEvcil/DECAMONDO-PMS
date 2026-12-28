@@ -10,6 +10,18 @@
   }
 }
 
+:root {
+  --dept-hk: #90B780;
+  --dept-hk-border: #6d945e;
+  --dept-hk-ink: #1f3a18;
+  --dept-tech: #B7E6EC;
+  --dept-tech-border: #6cbac6;
+  --dept-tech-ink: #0f333b;
+  --dept-res: #F3E083;
+  --dept-res-border: #cfb444;
+  --dept-res-ink: #2e2405;
+}
+
 /* Module Navigation View Transitions (compositor-only, zero JS library) */
 @media (prefers-reduced-motion: no-preference) {
   .pms-module-stage {
