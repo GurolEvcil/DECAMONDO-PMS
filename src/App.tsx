@@ -1,3 +1,5 @@
+import { useIsMobileViewport } from "./hooks/useIsMobileViewport";
+import MobileFieldApp from "./components/mobile/MobileFieldApp";
 import { FieldDepartmentShell } from "./components/FieldDepartmentShell";
 ﻿import React from "react";
 import MobileFieldTasksView from "./components/MobileFieldTasksView";
@@ -1224,6 +1226,23 @@ React.useEffect(() => {
           })
         }
         onExitMobileView={() => setIsFieldTasksMode(false)}
+      />
+    );
+  }
+
+  if (
+    isMobileFieldViewport &&
+    currentUser &&
+    (currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN")
+  ) {
+    return (
+      <MobileFieldApp
+        staffName={currentUser.displayName || currentUser.email || currentUserRole}
+        staffPhone={currentUser.email || ""}
+        staffRole={currentUserRole}
+        channels={currentUserRole === "HOUSEKEEPING" ? ["HK", "TECH"] : ["TECH", "HK"]}
+        rooms={rooms}
+        onLogout={() => void handleSignOut()}
       />
     );
   }
