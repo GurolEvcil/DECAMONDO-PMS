@@ -22,6 +22,19 @@ export default function PhoneSubscriberPortal({
   const [phoneInput, setPhoneInput] = useState("");
   const [subscription, setSubscription] = useState<PhoneSubscription | null>(null);
   const [activeTab, setActiveTab] = useState<"TECH" | "HK">("TECH");
+  const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void> } | null>(null);
+  const [installDismissed, setInstallDismissed] = useState(false);
+  const isStandalone = typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (window.navigator as unknown as { standalone?: boolean }).standalone === true);
+  const isIos = typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as unknown as { prompt: () => Promise<void> });
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
   const [rooms, setRooms] = useState<PmsRoomSummary[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
