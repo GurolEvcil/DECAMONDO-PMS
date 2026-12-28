@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FileBarChart2,
   FolderKanban,
-  Lock,
   Moon,
   Wallet,
   X,
@@ -23,6 +22,7 @@ import {
   type ShiftReconciliation,
 } from "../../types/kasa";
 import {
+  ensureDailyKasaShift,
   ensureDefaultKasaSetup,
   subscribeBusinessDate,
   subscribeCashierShifts,
@@ -37,14 +37,13 @@ import {
 } from "../../services/kasaService";
 import KasaFrontDeskTab from "./KasaFrontDeskTab";
 import KasaFolioTab, { type SimplePmsReservation } from "./KasaFolioTab";
-import KasaBlindDropTab from "./KasaBlindDropTab";
 import KasaNightAuditTab, {
   type NightAuditReservationRef,
 } from "./KasaNightAuditTab";
 import KasaReportsTab from "./KasaReportsTab";
 import { formatRate } from "./kasaReportExport";
 
-type KasaTabId = "FRONT_DESK" | "FOLIOS" | "BLIND_DROP" | "NIGHT_AUDIT" | "REPORTS";
+type KasaTabId = "FRONT_DESK" | "FOLIOS" | "NIGHT_AUDIT" | "REPORTS";
 
 export interface KasaModuleProps {
   systemToday: string;
@@ -76,6 +75,7 @@ export default function KasaModule({
     ...DEFAULT_KASA_DEPARTMENT_CODES,
   ]);
   const [shifts, setShifts] = useState<CashierShift[]>([]);
+  const [autoDailyShift, setAutoDailyShift] = useState<CashierShift | null>(null);
   const [folios, setFolios] = useState<KasaFolio[]>([]);
   const [todayEntries, setTodayEntries] = useState<KasaLedgerEntry[]>([]);
   const [myShiftMovements, setMyShiftMovements] = useState<CashMovement[]>([]);
@@ -97,17 +97,32 @@ export default function KasaModule({
     setNotice({ type, text });
   }, []);
 
-  // İlk açılışta varsayılan iş günü, TDHP kodları ve kur tablosunu hazırla
+  // İlk açılışta varsayılan iş günü, TDHP kodları, kur tablosu ve günlük 20.000 TL kasayı otomatik hazırla
   useEffect(() => {
     if (!currentUserUid) return;
+    let cancelled = false;
     void ensureDefaultKasaSetup({
       businessDate: systemToday,
       actorUid: currentUserUid,
       fxRatesFromPms: exchangeRates,
-    }).catch((err) => {
-      console.warn("KASA setup warning:", err);
-    });
-  }, [systemToday, currentUserUid, exchangeRates]);
+    })
+      .then(() =>
+        ensureDailyKasaShift({
+          businessDate: systemToday,
+          actor,
+          defaultTryFloat: 20000,
+        })
+      )
+      .then((shift) => {
+        if (!cancelled) setAutoDailyShift(shift);
+      })
+      .catch((err) => {
+        console.warn("KASA daily setup warning:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [systemToday, currentUserUid, exchangeRates, actor]);
 
   // Gerçek zamanlı abonelikler
   useEffect(() => {
@@ -140,29 +155,26 @@ export default function KasaModule({
     };
   }, [systemToday, currentUserUid]);
 
-  const myOpenShift = useMemo(
-    () =>
-      shifts.find(
-        (s) => s.cashier_id === actor.uid && s.status === "OPEN"
-      ) || null,
-    [shifts, actor.uid]
+  // Paylaşımlı günlük kasa: End of Day'e kadar açık kalır
+  const activeDailyShift = useMemo(
+    () => shifts.find((s) => s.status === "OPEN") || autoDailyShift || null,
+    [shifts, autoDailyShift]
   );
 
   useEffect(() => {
-    if (!myOpenShift) {
+    if (!activeDailyShift) {
       setMyShiftMovements([]);
       return;
     }
-    return subscribeCashMovementsByShift(myOpenShift.shift_id, setMyShiftMovements);
-  }, [myOpenShift?.shift_id]);
+    return subscribeCashMovementsByShift(activeDailyShift.shift_id, setMyShiftMovements);
+  }, [activeDailyShift?.shift_id]);
 
   const eurRate = fxRates.find((r) => r.currency_code === "EUR")?.cb_rate;
   const usdRate = fxRates.find((r) => r.currency_code === "USD")?.cb_rate;
 
   const tabs: Array<{ id: KasaTabId; label: string; icon: React.ReactNode }> = [
-    { id: "FRONT_DESK", label: "Ön Kasa", icon: <Wallet className="w-3.5 h-3.5" /> },
+    { id: "FRONT_DESK", label: "Günlük Kasa", icon: <Wallet className="w-3.5 h-3.5" /> },
     { id: "FOLIOS", label: "Folyolar (4 Pencere)", icon: <FolderKanban className="w-3.5 h-3.5" /> },
-    { id: "BLIND_DROP", label: "Kör Sayım Kapanış", icon: <Lock className="w-3.5 h-3.5" /> },
     { id: "NIGHT_AUDIT", label: "Night Audit", icon: <Moon className="w-3.5 h-3.5" /> },
     { id: "REPORTS", label: "Raporlar & Denetim", icon: <FileBarChart2 className="w-3.5 h-3.5" /> },
   ];
@@ -186,17 +198,20 @@ export default function KasaModule({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-extrabold tracking-wide">
-                KASA &amp; ÖN BÜRO FİNANS (CASHIERING)
+                KASA &amp; ÖN BÜRO FİNANS
               </h2>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-400/35">
                 İş Günü: {formatTrDate(systemToday)} ({businessDateDoc?.status || "OPEN"})
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/35">
+                End of Day&apos;e Kadar Açık
               </span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-600">
                 {KASA_ROLE_CAPABILITIES[kasaRole].label}
               </span>
             </div>
             <div className="text-[11px] text-slate-400 mt-0.5 font-mono">
-              Kur Kilidi: EUR {eurRate ? formatRate(eurRate) : "—"} · USD {usdRate ? formatRate(usdRate) : "—"} · Append-Only Defter · PCI-DSS Uyumlu
+              Kur Kilidi: EUR {eurRate ? formatRate(eurRate) : "—"} · USD {usdRate ? formatRate(usdRate) : "—"} · Açılış Kasası: 20.000 TL
             </div>
           </div>
         </div>
@@ -246,15 +261,15 @@ export default function KasaModule({
         <KasaFrontDeskTab
           businessDate={systemToday}
           actor={actor}
-          myOpenShift={myOpenShift}
+          myOpenShift={activeDailyShift}
           shifts={shifts}
           folios={folios}
+          reservations={reservations}
           todayEntries={todayEntries}
           myShiftMovements={myShiftMovements}
           fxRates={fxRates}
           deptCodes={deptCodes}
           onNotify={onNotify}
-          onGoToBlindDrop={() => setActiveTab("BLIND_DROP")}
         />
       )}
 
@@ -262,21 +277,11 @@ export default function KasaModule({
         <KasaFolioTab
           businessDate={systemToday}
           actor={actor}
-          myOpenShift={myOpenShift}
+          myOpenShift={activeDailyShift}
           folios={folios}
           reservations={reservations}
           fxRates={fxRates}
           deptCodes={deptCodes}
-          onNotify={onNotify}
-        />
-      )}
-
-      {activeTab === "BLIND_DROP" && (
-        <KasaBlindDropTab
-          businessDate={systemToday}
-          actor={actor}
-          myOpenShift={myOpenShift}
-          todayEntries={todayEntries}
           onNotify={onNotify}
         />
       )}

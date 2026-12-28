@@ -554,6 +554,102 @@ export async function openCashierShift(params: {
   return createdShift;
 }
 
+/**
+ * Günlük paylaşımlı Ön Kasa (End of Day'e kadar açık, varsayılan 20.000 TL).
+ * O güne ait açık bir kasa zaten varsa onu döndürür; yoksa idempotent olarak açar.
+ */
+export async function ensureDailyKasaShift(params: {
+  businessDate: string;
+  actor: KasaActor;
+  defaultTryFloat?: number;
+}): Promise<CashierShift> {
+  const openSnap = await getDocs(
+    query(
+      collection(db, "cashier_shifts"),
+      where("business_date", "==", params.businessDate),
+      where("status", "==", "OPEN")
+    )
+  );
+  if (!openSnap.empty) {
+    return openSnap.docs[0].data() as CashierShift;
+  }
+
+  const dailyId = `DAILY_KASA_${params.businessDate.replace(/-/g, "")}`;
+  const shiftRef = doc(db, "cashier_shifts", dailyId);
+  const bDateRef = doc(db, "business_dates", params.businessDate);
+  const tryFloat = round2(Math.max(0, Number(params.defaultTryFloat ?? 20000)));
+
+  return runTransaction(db, async (tx) => {
+    const [bSnap, sSnap] = await Promise.all([
+      tx.get(bDateRef),
+      tx.get(shiftRef),
+    ]);
+    if (sSnap.exists()) {
+      return sSnap.data() as CashierShift;
+    }
+    if (bSnap.exists() && bSnap.data()?.status !== "OPEN") {
+      throw new Error("İş günü açık olmadığı için günlük kasa başlatılamadı.");
+    }
+
+    const openedAt = nowIso();
+    const floatMap: CurrencyAmountMap = {
+      TRY: tryFloat,
+      EUR: 0,
+      USD: 0,
+      GBP: 0,
+    };
+    const shift: CashierShift = {
+      shift_id: dailyId,
+      cashier_id: params.actor.uid,
+      cashier_name: `Günlük Kasa (${params.actor.name || params.actor.email})`,
+      business_date: params.businessDate,
+      status: "OPEN",
+      opening_float_by_currency: floatMap,
+      opened_at: openedAt,
+      closed_at: null,
+      drop_envelope_no: null,
+      verified_by: null,
+      verified_at: null,
+    };
+    tx.set(shiftRef, shift);
+
+    if (tryFloat > 0) {
+      const movKey = `${dailyId}_FLOAT_TRY`;
+      const mov: CashMovement = {
+        movement_id: movKey,
+        idempotency_key: movKey,
+        shift_id: dailyId,
+        business_date: params.businessDate,
+        type: "FLOAT_IN",
+        currency: "TRY",
+        amount: tryFloat,
+        counter_currency: null,
+        counter_amount: null,
+        fx_rate: null,
+        doc_no: null,
+        description: `Günlük kasa açılış bakiyesi (${tryFloat.toLocaleString("tr-TR")} TL)`,
+        approved_by: null,
+        created_by: params.actor.uid,
+        created_at: openedAt,
+      };
+      tx.set(doc(db, "cash_movements", movKey), mov);
+    }
+
+    const audit = buildAuditDoc({
+      businessDate: params.businessDate,
+      actionType: "SHIFT_OPEN",
+      entityType: "cashier_shifts",
+      entityId: dailyId,
+      actor: params.actor,
+      afterSnapshot: shift as unknown as Record<string, unknown>,
+      reason: `Günlük otomatik kasa açılışı (${tryFloat} TL)`,
+    });
+    tx.set(doc(db, "kasa_audit_logs", audit.log_id), audit);
+
+    return shift;
+  });
+}
+
 export interface BlindDropInput {
   shiftId: string;
   actor: KasaActor;
@@ -1726,19 +1822,23 @@ export async function postCashExpenseAtomic(params: {
   shiftId: string;
   currency: KasaCurrency;
   amount: number;
-  docNo: string;
+  docNo?: string;
   description: string;
   approvedBy: string;
   actor: KasaActor;
 }): Promise<CashMovement> {
-  if (!params.docNo.trim() || !params.description.trim()) {
-    throw new Error("Kasa masrafı için fiş/belge no ve açıklama zorunludur.");
+  if (!params.description.trim()) {
+    throw new Error("Kasa masrafı için açıklama zorunludur.");
+  }
+  if (!Number.isFinite(params.amount) || params.amount <= 0) {
+    throw new Error("Masraf tutarı 0'dan büyük olmalıdır.");
   }
   const movKey = createIdempotencyKey("EXP");
+  const resolvedDocNo = (params.docNo || "").trim() || `MSR-${Date.now().toString().slice(-6)}`;
   return runTransaction(db, async (tx) => {
     const shiftSnap = await tx.get(doc(db, "cashier_shifts", params.shiftId));
     if (!shiftSnap.exists() || shiftSnap.data()?.status !== "OPEN") {
-      throw new Error("Kasa masrafı için açık vardiya gereklidir.");
+      throw new Error("Kasa masrafı için açık günlük kasa gereklidir.");
     }
     const mov: CashMovement = {
       movement_id: movKey,
@@ -1751,7 +1851,7 @@ export async function postCashExpenseAtomic(params: {
       counter_currency: null,
       counter_amount: null,
       fx_rate: null,
-      doc_no: params.docNo.trim(),
+      doc_no: resolvedDocNo,
       description: params.description.trim(),
       approved_by: params.approvedBy,
       created_by: params.actor.uid,
