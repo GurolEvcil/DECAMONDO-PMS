@@ -245,7 +245,7 @@ export interface CashierShift {
 }
 
 /** 5. folios/{folio_id} & folios/{folio_id}/windows/{1|2|3|4} */
-export type FolioType = "GUEST" | "CITY" | "DEPOSIT" | "HOUSE";
+export type FolioType = "GUEST" | "CITY" | "DEPOSIT" | "HOUSE" | "CITY_ADVANCE";
 export type FolioStatus = "OPEN" | "SETTLED" | "LOCKED";
 export type FolioPayerType =
   | "GUEST"
@@ -350,6 +350,8 @@ export interface KasaLedgerEntry {
   doc_no: string | null;
   reason_code: string | null;
   ref_entry_id: string | null;
+  crm_account_id?: string | null;
+  receipt_no?: string | null;
   created_by: string;
   approved_by: string | null;
   created_at: string;
@@ -461,7 +463,11 @@ export type KasaAuditActionType =
   | "INVOICE_CANCEL"
   | "ROOM_CHANGE"
   | "NIGHT_AUDIT"
-  | "LEGACY_PAYMENT_SYNC";
+  | "LEGACY_PAYMENT_SYNC"
+  | "PAID_OUT_POSTED"
+  | "DEPOSIT_PAYMENT_POSTED"
+  | "CRM_AGENCY_ADVANCE_POSTED"
+  | "CRM_AGENCY_ADVANCE_OFFSET";
 
 export interface KasaAuditLog {
   log_id: string;
@@ -575,6 +581,16 @@ export const DEFAULT_KASA_DEPARTMENT_CODES: readonly KasaDepartmentCode[] = [
     acc_tax_rate: 0,
     accounting_account_code: "600.06",
     default_window_no: 2,
+    is_active: true,
+  },
+  {
+    code: "340.02",
+    name: "Acenta / Kurumsal Avanslar (340.02)",
+    category: "PAYMENT",
+    vat_rate: 0,
+    acc_tax_rate: 0,
+    tdhp_account: "340.02",
+    default_window_no: 1,
     is_active: true,
   },
   {

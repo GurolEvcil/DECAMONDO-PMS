@@ -207,3 +207,16 @@ html.field-mobile-mode, body.field-mobile-mode, body.field-mobile-mode #root { m
     box-sizing: border-box !important;
   }
 }
+
+/* Paket 3.1: Mobil PWA Standalone Ölçekleme Kilidi (< 768px) */
+html, body, #root {
+  max-width: 100vw;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: contain;
+}
+@media (max-width: 767px) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+}

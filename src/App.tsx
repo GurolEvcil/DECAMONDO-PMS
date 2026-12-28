@@ -145,7 +145,7 @@ export type SortField = "resCode" | "roomNumber" | "guestName" | "checkIn" | "ca
 export type SortDirection = "asc" | "desc";
 export type PaymentStatus = "ODENDI" | "KISMI_ODENDI" | "ODENMEDI";
 export type ResLifecycle = "CONFIRMED" | "INHOUSE" | "CHECKED_OUT" | "CANCELLED" | "NO_SHOW" | "PAST";
-export type RoomPhysicalStatus = "AVAILABLE" | "OUT_OF_ORDER" | "CLOSED_TO_SALES";
+export type RoomPhysicalStatus = "AVAILABLE" | "OUT_OF_ORDER" | "OUT_OF_SERVICE" | "CLOSED_TO_SALES";
 export type RackDisplayStatus = "INHOUSE" | "BOS" | "DUE_OUT" | "OUT_OF_ORDER" | "CLOSED_TO_SALES";
 
 export interface RoomCategory {
@@ -545,6 +545,8 @@ export interface Reservation {
   paymentStatus: PaymentStatus;
   paidAmount: number;
   totalAmount: number;
+  crmAccountId?: string;
+  depositBalanceTry?: number;
   kasaSyncActive?: boolean;
   kasaTotalChargesTry?: number;
   kasaTotalPaymentsTry?: number;
