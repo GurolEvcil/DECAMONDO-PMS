@@ -1212,6 +1212,23 @@ React.useEffect(() => {
     );
   }
 
+  if (
+    isMobileFieldViewport &&
+    currentUser &&
+    (isFieldTasksMode || currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN")
+  ) {
+    return (
+      <MobileFieldApp
+        staffName={currentUser.displayName || currentUser.email || currentUserRole}
+        staffPhone={currentUser.email || ""}
+        staffRole={currentUserRole === "TECHNICIAN" ? "TECHNICIAN" : "HOUSEKEEPING"}
+        channels={currentUserRole === "TECHNICIAN" ? ["TECH", "HK"] : ["HK", "TECH"]}
+        rooms={rooms}
+        onLogout={() => void handleSignOut()}
+      />
+    );
+  }
+
   if (isFieldTasksMode) {
     return (
       <MobileFieldTasksView
@@ -1227,23 +1244,6 @@ React.useEffect(() => {
           })
         }
         onExitMobileView={() => setIsFieldTasksMode(false)}
-      />
-    );
-  }
-
-  if (
-    isMobileFieldViewport &&
-    currentUser &&
-    (currentUserRole === "HOUSEKEEPING" || currentUserRole === "TECHNICIAN")
-  ) {
-    return (
-      <MobileFieldApp
-        staffName={currentUser.displayName || currentUser.email || currentUserRole}
-        staffPhone={currentUser.email || ""}
-        staffRole={currentUserRole}
-        channels={currentUserRole === "HOUSEKEEPING" ? ["HK", "TECH"] : ["TECH", "HK"]}
-        rooms={rooms}
-        onLogout={() => void handleSignOut()}
       />
     );
   }
