@@ -305,6 +305,7 @@ export default function KasaModule({
           todayEntries={todayEntries}
           fxMovements={myShiftMovements}
           auditLogs={auditLogs}
+          pendingInvoiceFolios={folios.filter((f) => Boolean(f.pendingInvoice))}
         />
       )}
     </div>

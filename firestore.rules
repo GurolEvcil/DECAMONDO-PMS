@@ -174,6 +174,7 @@ rules_version = '2';
 //   - title: string (required, 0..200 chars)
 //   - routing_rules: list (required, <= 50 items)
 //   - status: string (required, enum: OPEN, SETTLED, LOCKED)
+//   - pendingInvoice: bool (optional)
 //   - created_at: string (required, immutable, 1..50 chars)
 //   - updated_at: string (required, 1..50 chars)
 //
@@ -212,7 +213,8 @@ rules_version = '2';
 //   - created_by: string (required, == request.auth.uid, 1..128 chars)
 //   - approved_by: string or null (required, <= 128 chars)
 //   - created_at: string (required, 1..50 chars)
-//   [PCI-DSS: Forbidden keys cvv/cvc/cvv2/cvc2/pan/cardNumber/card_number/securityCode/security_code/trackData/track_data/pin rejected]
+//   [PCI-DSS: Forbidden keys cvv/cvc/cvv2/cvc2/pan/cardNumber/card_number/securityCode/security_code/trackData/track_data/pin
+//    and unmasked 13-19 digit PAN sequences in free-text fields rejected via containsSensitiveCardData()]
 //
 // Collection: cash_movements (STRICT APPEND-ONLY)
 // Document ID: idempotency_key (movementId)
@@ -232,17 +234,17 @@ rules_version = '2';
 //   - created_by: string (required, == request.auth.uid, 1..128 chars)
 //   - created_at: string (required, 1..50 chars)
 //
-// Collection: shift_reconciliations (STRICT APPEND-ONLY)
+// Collection: kasa_shift_reconciliations (STRICT APPEND-ONLY)
 // Document ID: recon_id (reconId)
-// Supports both KASA ShiftReconciliation and legacy ShiftReconciliationRecord:
-//   KASA fields: recon_id, shift_id, business_date, channel_type, channel_id,
-//                currency, denomination_breakdown, expected_amount, counted_amount,
-//                variance_amount, variance_type, variance_reason, approver_id,
-//                created_by (== request.auth.uid), created_at
-//   Legacy fields: id (== reconId), businessDate, shiftName, operator,
-//                  expectedTry, countedTry, expectedEur, countedEur,
-//                  expectedUsd, countedUsd, varianceNote, savedAt,
-//                  createdAtMs, ownerId (== request.auth.uid), createdAt (optional timestamp)
+// Fields:
+//   - recon_id, shift_id, business_date, channel_type, channel_id,
+//     currency, denomination_breakdown, expected_amount, counted_amount,
+//     variance_amount, variance_type, variance_reason, approver_id,
+//     created_by (== request.auth.uid), created_at
+//
+// Collection: shift_reconciliations (LEGACY ShiftHandoverModule — separate from KASA)
+// Document ID: reconId
+//   CamelCase ShiftReconciliationRecord managed by authenticated PMS users.
 //
 // Collection: invoices
 // Document ID: invoice_id (invoiceId)
@@ -275,7 +277,7 @@ rules_version = '2';
 // Fields:
 //   - log_id: string (required, == logId, 1..128 chars)
 //   - business_date: string (required, YYYY-MM-DD)
-//   - action_type: string (required, valid KasaAuditActionType)
+//   - action_type: string (required, valid KasaAuditActionType incl. ROOM_CHANGE, NIGHT_AUDIT, NIGHT_AUDIT_COMPLETED)
 //   - entity_type: string (required, 1..64 chars)
 //   - entity_id: string (required, 1..128 chars)
 //   - actor_uid: string (required, == request.auth.uid, 1..128 chars)
@@ -287,6 +289,15 @@ rules_version = '2';
 //   - after_snapshot: map or null (required, <= 40 keys)
 //   - reason: string or null (required, <= 1000 chars)
 //   - created_at: string (required, 1..50 chars)
+//
+// Collection: settings/roles
+//   - ownerEmail: string (immutable case-insensitively; verified owner email only)
+//   - members: list (staff role assignments)
+//   - updatedAt: timestamp
+//
+// Collection: admins
+// Document ID: uid
+//   Writes restricted to existing admins (custom claim or admins/{uid} doc) or primary owner.
 //
 // ===============================================================
 
@@ -402,6 +413,47 @@ service cloud.firestore {
         'cvv', 'cvc', 'cvv2', 'cvc2', 'pan', 'cardNumber', 'card_number',
         'securityCode', 'security_code', 'trackData', 'track_data', 'pin'
       ]);
+    }
+
+    function hasUnmaskedPan(val) {
+      return val is string &&
+             val.matches('(?s).*([0-9]{13,19}|[0-9]{4}[ -][0-9]{4}[ -][0-9]{4}[ -][0-9]{1,7}).*');
+    }
+
+    function fieldContainsPan(data, field) {
+      return (field in data) && hasUnmaskedPan(data[field]);
+    }
+
+    function containsSensitiveCardData(data) {
+      return !hasNoPciSecrets(data) ||
+             fieldContainsPan(data, 'description') ||
+             fieldContainsPan(data, 'reason') ||
+             fieldContainsPan(data, 'doc_no') ||
+             fieldContainsPan(data, 'title') ||
+             fieldContainsPan(data, 'variance_reason') ||
+             fieldContainsPan(data, 'cancel_reason') ||
+             fieldContainsPan(data, 'reason_detail');
+    }
+
+    function hasVerifiedEmail() {
+      return isAuthenticated() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string;
+    }
+
+    function isPrimaryOwner() {
+      return hasVerifiedEmail() &&
+             exists(/databases/$(database)/documents/settings/roles) &&
+             get(/databases/$(database)/documents/settings/roles).data.get('ownerEmail', '') is string &&
+             get(/databases/$(database)/documents/settings/roles).data.get('ownerEmail', '').size() > 0 &&
+             get(/databases/$(database)/documents/settings/roles).data.get('ownerEmail', '').lower() == request.auth.token.email.lower();
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+             (request.auth.token.get('admin', false) == true ||
+              exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+              isPrimaryOwner());
     }
 
     // ===============================================================
@@ -675,10 +727,11 @@ service cloud.firestore {
     }
 
     function isValidFolio(data, folioId) {
-      return hasOnlyAllowedFields([
+      return !containsSensitiveCardData(data) &&
+             hasOnlyAllowedFields([
                'folio_id', 'folio_type', 'reservation_id', 'room_number',
                'profile_id', 'title', 'routing_rules', 'status',
-               'created_at', 'updated_at'
+               'pendingInvoice', 'created_at', 'updated_at'
              ]) &&
              hasRequiredFields([
                'folio_id', 'folio_type', 'reservation_id', 'room_number',
@@ -695,6 +748,7 @@ service cloud.firestore {
              data.routing_rules is list &&
              data.routing_rules.size() <= 50 &&
              isValidFolioStatus(data.status) &&
+             (!('pendingInvoice' in data) || data.pendingInvoice is bool) &&
              isValidStr(data.created_at, 1, 50) &&
              isValidStr(data.updated_at, 1, 50);
     }
@@ -719,7 +773,7 @@ service cloud.firestore {
     }
 
     function isValidLedgerEntry(data, entryId) {
-      return hasNoPciSecrets(data) &&
+      return !containsSensitiveCardData(data) &&
              hasOnlyAllowedFields([
                'entry_id', 'idempotency_key', 'business_date', 'folio_id',
                'folio_type', 'window_no', 'shift_id', 'entry_type', 'code',
@@ -773,7 +827,7 @@ service cloud.firestore {
     }
 
     function isValidCashMovement(data, movementId) {
-      return hasNoPciSecrets(data) &&
+      return !containsSensitiveCardData(data) &&
              hasOnlyAllowedFields([
                'movement_id', 'idempotency_key', 'shift_id', 'business_date',
                'type', 'currency', 'amount', 'counter_currency',
@@ -809,7 +863,7 @@ service cloud.firestore {
     }
 
     function isValidShiftReconciliation(data, reconId) {
-      return hasNoPciSecrets(data) &&
+      return !containsSensitiveCardData(data) &&
              hasOnlyAllowedFields([
                'recon_id', 'shift_id', 'business_date', 'channel_type',
                'channel_id', 'currency', 'denomination_breakdown',
@@ -851,42 +905,8 @@ service cloud.firestore {
              isValidStr(data.created_at, 1, 50);
     }
 
-    // Legacy Shift Handover module compatibility (usePmsReservationActions.ts)
-    function isValidLegacyShiftReconciliation(data, reconId) {
-      return hasNoPciSecrets(data) &&
-             hasOnlyAllowedFields([
-               'id', 'businessDate', 'shiftName', 'operator',
-               'expectedTry', 'countedTry', 'expectedEur', 'countedEur',
-               'expectedUsd', 'countedUsd', 'varianceNote', 'savedAt',
-               'createdAtMs', 'ownerId', 'createdAt'
-             ]) &&
-             hasRequiredFields([
-               'id', 'businessDate', 'shiftName', 'operator',
-               'expectedTry', 'countedTry', 'expectedEur', 'countedEur',
-               'expectedUsd', 'countedUsd', 'varianceNote', 'savedAt',
-               'createdAtMs', 'ownerId'
-             ]) &&
-             data.id == reconId &&
-             isValidStr(data.id, 1, 128) &&
-             isValidKasaDate(data.businessDate) &&
-             isValidStr(data.shiftName, 1, 100) &&
-             isValidStr(data.operator, 0, 100) &&
-             data.expectedTry is number &&
-             data.countedTry is number &&
-             data.expectedEur is number &&
-             data.countedEur is number &&
-             data.expectedUsd is number &&
-             data.countedUsd is number &&
-             isValidStr(data.varianceNote, 0, 500) &&
-             isValidStr(data.savedAt, 0, 64) &&
-             data.createdAtMs is number && data.createdAtMs >= 0 &&
-             isValidStr(data.ownerId, 1, 128) &&
-             data.ownerId == request.auth.uid &&
-             (!('createdAt' in data) || data.createdAt is timestamp);
-    }
-
     function isValidInvoice(data, invoiceId) {
-      return hasNoPciSecrets(data) &&
+      return !containsSensitiveCardData(data) &&
              hasOnlyAllowedFields([
                'invoice_id', 'invoice_no', 'invoice_type', 'folio_id',
                'window_no', 'tax_id_or_tckn', 'title', 'entry_ids',
@@ -939,7 +959,7 @@ service cloud.firestore {
     }
 
     function isValidKasaAuditLog(data, logId) {
-      return hasNoPciSecrets(data) &&
+      return !containsSensitiveCardData(data) &&
              hasOnlyAllowedFields([
                'log_id', 'business_date', 'action_type', 'entity_type',
                'entity_id', 'actor_uid', 'actor_email', 'actor_role',
@@ -959,7 +979,8 @@ service cloud.firestore {
                'SHIFT_OPEN', 'SHIFT_CLOSE', 'SHIFT_VERIFY', 'VARIANCE_APPROVAL',
                'POST_CHARGE', 'POST_PAYMENT', 'VOID', 'CORRECTION', 'ALLOWANCE',
                'REFUND', 'PAID_OUT', 'SPLIT', 'TRANSFER', 'FX_EXCHANGE',
-               'CASH_EXPENSE', 'INVOICE_ISSUE', 'INVOICE_CANCEL', 'NIGHT_AUDIT'
+               'CASH_EXPENSE', 'INVOICE_ISSUE', 'INVOICE_CANCEL',
+               'ROOM_CHANGE', 'NIGHT_AUDIT', 'NIGHT_AUDIT_COMPLETED'
              ] &&
              isValidStr(data.entity_type, 1, 64) &&
              isValidStr(data.entity_id, 1, 128) &&
@@ -972,11 +993,11 @@ service cloud.firestore {
              (data.before_snapshot == null ||
               (data.before_snapshot is map &&
                data.before_snapshot.size() <= 40 &&
-               hasNoPciSecrets(data.before_snapshot))) &&
+               !containsSensitiveCardData(data.before_snapshot))) &&
              (data.after_snapshot == null ||
               (data.after_snapshot is map &&
                data.after_snapshot.size() <= 40 &&
-               hasNoPciSecrets(data.after_snapshot))) &&
+               !containsSensitiveCardData(data.after_snapshot))) &&
              isValidOptionalNullableStr(data, 'reason', 1000) &&
              isValidStr(data.created_at, 1, 50);
     }
@@ -1088,13 +1109,17 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Strict Append-Only Shift Reconciliations (KASA Blind Drop + legacy handover)
-    match /shift_reconciliations/{reconId} {
+    // Strict Append-Only KASA Shift Reconciliations (Blind Drop)
+    match /kasa_shift_reconciliations/{reconId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() &&
-                       (isValidShiftReconciliation(request.resource.data, reconId) ||
-                        isValidLegacyShiftReconciliation(request.resource.data, reconId));
+                       isValidShiftReconciliation(request.resource.data, reconId);
       allow update, delete: if false;
+    }
+
+    // Legacy Shift Handover module (ShiftHandoverModule camelCase ShiftReconciliationRecord)
+    match /shift_reconciliations/{reconId} {
+      allow read, write: if isAuthenticated();
     }
 
     // Strict Append-Only KASA Audit Logs
@@ -1210,7 +1235,11 @@ service cloud.firestore {
       allow update: if isAuthenticated() &&
                        isValidFolio(request.resource.data, folioId) &&
                        resource.data.status != 'LOCKED' &&
-                       areImmutableFieldsUnchanged(['folio_id', 'folio_type', 'created_at']);
+                       areImmutableFieldsUnchanged(['folio_id', 'folio_type', 'created_at']) &&
+                       ((resource.data.status == 'OPEN' &&
+                         request.resource.data.status in ['OPEN', 'SETTLED', 'LOCKED']) ||
+                        (resource.data.status == 'SETTLED' &&
+                         request.resource.data.status in ['SETTLED', 'OPEN', 'LOCKED']));
       allow delete: if false;
 
       match /windows/{windowNo} {
@@ -1275,16 +1304,23 @@ service cloud.firestore {
     // Staff role assignments: only verified owner email may bootstrap/update; delete denied.
     match /settings/roles {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() &&
-                       request.auth.token.email_verified == true &&
-                       request.auth.token.email is string &&
-                       request.resource.data.ownerEmail == request.auth.token.email.lower();
-      allow update: if isAuthenticated() &&
-                       request.auth.token.email_verified == true &&
-                       request.auth.token.email is string &&
-                       resource.data.ownerEmail == request.auth.token.email.lower() &&
-                       request.resource.data.ownerEmail == resource.data.ownerEmail;
+      allow create: if hasVerifiedEmail() &&
+                       request.resource.data.get('ownerEmail', '') is string &&
+                       request.resource.data.get('ownerEmail', '').size() > 0 &&
+                       request.resource.data.get('ownerEmail', '').lower() == request.auth.token.email.lower();
+      allow update: if hasVerifiedEmail() &&
+                       resource.data.get('ownerEmail', '') is string &&
+                       resource.data.get('ownerEmail', '').size() > 0 &&
+                       resource.data.get('ownerEmail', '').lower() == request.auth.token.email.lower() &&
+                       request.resource.data.get('ownerEmail', '') is string &&
+                       request.resource.data.get('ownerEmail', '').lower() == resource.data.get('ownerEmail', '').lower();
       allow delete: if false;
+    }
+
+    // Admin registry: readable by self or admins; writes restricted to existing admins or primary owner.
+    match /admins/{uid} {
+      allow read: if isAuthenticated() && (request.auth.uid == uid || isAdmin());
+      allow create, update, delete: if isAdmin();
     }
 
     // Legacy PMS Audit Logs (strictly append-only)

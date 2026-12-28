@@ -269,6 +269,7 @@ export interface KasaFolio {
   title: string;
   routing_rules: FolioRoutingRule[];
   status: FolioStatus;
+  pendingInvoice?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -381,7 +382,7 @@ export interface CashMovement {
   created_at: string;
 }
 
-/** 8. shift_reconciliations/{recon_id} (KESİN APPEND-ONLY) */
+/** 8. kasa_shift_reconciliations/{recon_id} (KESİN APPEND-ONLY) */
 export type ReconChannelType =
   | "CASH"
   | "POS_TERMINAL"
@@ -458,6 +459,7 @@ export type KasaAuditActionType =
   | "CASH_EXPENSE"
   | "INVOICE_ISSUE"
   | "INVOICE_CANCEL"
+  | "ROOM_CHANGE"
   | "NIGHT_AUDIT";
 
 export interface KasaAuditLog {

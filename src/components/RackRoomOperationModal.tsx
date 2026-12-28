@@ -271,14 +271,27 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                           {formatTrDate(activeRackGuest.checkOut)} ({formatStayNightsLabel(activeRackGuest.nights, activeRackGuest.accommodationType)})
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={isCheckedOutCardMode}
-                        onClick={() => handleRequestCloseRackCard(activeRackGuest)}
-                        className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        Rezervasyon Kartı
-                      </button>
+                      <div className="flex flex-col gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isCheckedOutCardMode}
+                          onClick={() => handleRequestCloseRackCard(activeRackGuest)}
+                          className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          Rezervasyon Kartı
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleRequestCloseRackCard();
+                            ctx.handleModuleChange("KASA");
+                          }}
+                          className="px-3 py-1.5 rounded bg-cyan-700 hover:bg-cyan-800 text-white font-bold cursor-pointer shrink-0 inline-flex items-center justify-center gap-1"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          <span>Detaylı Kasa Folyosunu Aç</span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* KONAKLAMA TİPİ SEÇİCİ */}

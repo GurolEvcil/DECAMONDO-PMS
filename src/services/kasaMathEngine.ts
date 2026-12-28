@@ -154,11 +154,37 @@ export function maskAndValidateCardNumber(
 }
 
 /** PCI-DSS: Yasaklı gizli kart alanlarının payload içinde bulunmasını engeller */
+const PCI_FREE_TEXT_KEYS = new Set([
+  "description",
+  "reason",
+  "reason_detail",
+  "variance_reason",
+  "doc_no",
+  "title",
+  "cancel_reason",
+  "notes",
+  "note",
+  "card_masked",
+]);
+
+const UNMASKED_PAN_REGEX = /(?<!\d)(?:\d[ -]?){13,19}(?!\d)/;
+
 export function assertNoPciSecrets(payload: Record<string, unknown>): void {
-  for (const key of Object.keys(payload)) {
-    if (FORBIDDEN_PCI_KEYS.has(key.trim().toLowerCase())) {
+  for (const [key, val] of Object.entries(payload)) {
+    const lowerKey = key.trim().toLowerCase();
+    if (FORBIDDEN_PCI_KEYS.has(lowerKey)) {
       throw new Error(
         `PCI-DSS ihlali: '${key}' alanı sisteme kaydedilemez veya loglanamaz.`
+      );
+    }
+    if (
+      PCI_FREE_TEXT_KEYS.has(lowerKey) &&
+      typeof val === "string" &&
+      !val.includes("*") &&
+      UNMASKED_PAN_REGEX.test(val)
+    ) {
+      throw new Error(
+        `PCI-DSS ihlali: '${key}' alanında maskesiz kart numarası (PAN) tespit edildi.`
       );
     }
   }

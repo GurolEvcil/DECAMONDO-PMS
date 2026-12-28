@@ -1,4 +1,5 @@
 import { PAYMENT_BADGE_STYLES } from "../utils/pmsBootstrap";
+import { isCheckedOutOrPast } from "../utils/reservationLifecycle";
 import type { PmsControllerCtx } from "../hooks/useDecamondoPmsController";
 
 
@@ -1097,7 +1098,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                                 </button>
                               )}
 
-                              {(row.lifecycle === "PAST") && (
+                              {isCheckedOutOrPast(row) && (
                                 <button
                                   type="button"
                                   onClick={() => setHistoryStayModalRes(row)}

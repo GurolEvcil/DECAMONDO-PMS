@@ -47,14 +47,32 @@ export interface OdaVeTakvimProps {
   onMoveReservation?: (
     reservationId: string,
     targetRoomId: string | null,
-    meta?: { roomTypeChanged: boolean; targetRoomType?: RoomType }
+    meta?: {
+      roomTypeChanged: boolean;
+      targetRoomType?: RoomType;
+      pricingMode?: 'SAME_RATE' | 'NEW_CATEGORY_RATE' | 'CUSTOM_DIFF';
+      effectiveFrom?: 'TODAY' | 'TOMORROW';
+      newCategoryRateEur?: number;
+      customDiffEur?: number;
+      reasonCode?: string;
+      oldRoomUnused?: boolean;
+    }
   ) => Promise<boolean | void> | void;
   onMoveReservationAndDates?: (
     reservationId: string,
     targetRoomId: string | null,
     newCheckIn: string,
     newCheckOut: string,
-    meta?: { roomTypeChanged: boolean; targetRoomType?: RoomType }
+    meta?: {
+      roomTypeChanged: boolean;
+      targetRoomType?: RoomType;
+      pricingMode?: 'SAME_RATE' | 'NEW_CATEGORY_RATE' | 'CUSTOM_DIFF';
+      effectiveFrom?: 'TODAY' | 'TOMORROW';
+      newCategoryRateEur?: number;
+      customDiffEur?: number;
+      reasonCode?: string;
+      oldRoomUnused?: boolean;
+    }
   ) => Promise<boolean | void> | void;
   onResizeReservationDates?: (
     reservationId: string,
@@ -473,6 +491,23 @@ export const OdaVeTakvim: React.FC<OdaVeTakvimProps> = ({
   const [blockEnd, setBlockEnd] = useState(addDays(activeToday, 3));
   const [blockReason, setBlockReason] = useState('Teknik Bakım / Satışa Kapalı');
 
+  // Kategori Değişikliğinde Zorunlu Fiyat Kuralı Modalı State
+  const [pendingCategoryMove, setPendingCategoryMove] = useState<{
+    res: Reservation;
+    targetRoomId: string;
+    targetRoomType: RoomType;
+    nextCheckIn: string;
+    nextCheckOut: string;
+    prevSnapshot: Reservation[];
+    useDateMove: boolean;
+  } | null>(null);
+  const [rcPricingMode, setRcPricingMode] = useState<'SAME_RATE' | 'NEW_CATEGORY_RATE' | 'CUSTOM_DIFF'>('SAME_RATE');
+  const [rcEffectiveFrom, setRcEffectiveFrom] = useState<'TODAY' | 'TOMORROW'>('TODAY');
+  const [rcNewRateEur, setRcNewRateEur] = useState<string>('');
+  const [rcCustomDiffEur, setRcCustomDiffEur] = useState<string>('');
+  const [rcReasonCode, setRcReasonCode] = useState<string>('Ücretsiz Upgrade / Misafir Memnuniyeti');
+  const [rcOldRoomUnused, setRcOldRoomUnused] = useState<boolean>(false);
+
   const showNotice = (type: 'error' | 'ok' | 'warn', text: string) => {
     setToastMsg({ type, text });
     setTimeout(() => setToastMsg(null), 4000);
@@ -626,10 +661,62 @@ export const OdaVeTakvim: React.FC<OdaVeTakvimProps> = ({
     const targetRoom = rooms.find((rm) => rm.id === targetRoomId);
     const isTypeChanged = Boolean(targetRoom && targetRoom.type !== draggedReservation.bookedRoomType);
     const prevSnapshot = reservations;
+    const useDateMove = nextCheckIn !== draggedReservation.checkIn && Boolean(onMoveReservationAndDates);
+
+    if (isTypeChanged && targetRoom && draggedReservation.status !== 'Satışa Kapalı') {
+      setRcPricingMode('SAME_RATE');
+      setRcEffectiveFrom('TODAY');
+      setRcNewRateEur('');
+      setRcCustomDiffEur('');
+      setRcReasonCode('Ücretsiz Upgrade / Misafir Memnuniyeti');
+      setRcOldRoomUnused(false);
+      setPendingCategoryMove({
+        res: draggedReservation,
+        targetRoomId,
+        targetRoomType: targetRoom.type,
+        nextCheckIn,
+        nextCheckOut,
+        prevSnapshot,
+        useDateMove,
+      });
+      setDraggedResId(null);
+      setDragOverRoomId(null);
+      setDragOverDayIso(null);
+      return;
+    }
+
+    commitRoomMove(draggedReservation, targetRoomId, nextCheckIn, nextCheckOut, prevSnapshot, useDateMove, {
+      roomTypeChanged: isTypeChanged,
+      targetRoomType: targetRoom?.type,
+    });
+    setDraggedResId(null);
+    setDragOverRoomId(null);
+    setDragOverDayIso(null);
+  };
+
+  const commitRoomMove = (
+    res: Reservation,
+    targetRoomId: string,
+    nextCheckIn: string,
+    nextCheckOut: string,
+    prevSnapshot: Reservation[],
+    useDateMove: boolean,
+    meta: {
+      roomTypeChanged: boolean;
+      targetRoomType?: RoomType;
+      pricingMode?: 'SAME_RATE' | 'NEW_CATEGORY_RATE' | 'CUSTOM_DIFF';
+      effectiveFrom?: 'TODAY' | 'TOMORROW';
+      newCategoryRateEur?: number;
+      customDiffEur?: number;
+      reasonCode?: string;
+      oldRoomUnused?: boolean;
+    }
+  ) => {
+    const targetRoom = rooms.find((rm) => rm.id === targetRoomId);
 
     setReservations((prev) =>
       prev.map((r) =>
-        r.id === draggedReservation.id
+        r.id === res.id
           ? {
               ...r,
               roomId: targetRoomId,
@@ -652,42 +739,65 @@ export const OdaVeTakvim: React.FC<OdaVeTakvimProps> = ({
       }
     };
 
-    if (nextCheckIn !== draggedReservation.checkIn && onMoveReservationAndDates) {
-      handleMoveResult(
-        onMoveReservationAndDates(draggedReservation.id, targetRoomId, nextCheckIn, nextCheckOut, {
-          roomTypeChanged: isTypeChanged,
-          targetRoomType: targetRoom?.type,
-        })
-      );
+    if (useDateMove && onMoveReservationAndDates) {
+      handleMoveResult(onMoveReservationAndDates(res.id, targetRoomId, nextCheckIn, nextCheckOut, meta));
     } else if (onMoveReservation) {
-      handleMoveResult(
-        onMoveReservation(draggedReservation.id, targetRoomId, {
-          roomTypeChanged: isTypeChanged,
-          targetRoomType: targetRoom?.type,
-        })
-      );
+      handleMoveResult(onMoveReservation(res.id, targetRoomId, meta));
     }
 
     const dateSuffix =
-      nextCheckIn !== draggedReservation.checkIn
+      nextCheckIn !== res.checkIn
         ? ` (${formatShortTR(nextCheckIn)}–${formatShortTR(nextCheckOut)})`
         : '';
 
-    if (isTypeChanged && targetRoom) {
+    if (meta.roomTypeChanged && targetRoom) {
       showNotice(
         'warn',
-        `${draggedReservation.guestName} → Oda ${targetRoomId}${dateSuffix} (${targetRoom.floor}. Kat • ${getRoomTypeName(targetRoom.type)}) yerleşti • Oda Tipi güncellendi.`
+        `${res.guestName} → Oda ${targetRoomId}${dateSuffix} (${targetRoom.floor}. Kat • ${getRoomTypeName(targetRoom.type)}) yerleşti • Fiyat kuralı: ${meta.pricingMode || 'SAME_RATE'}.`
       );
     } else {
       showNotice(
         'ok',
-        `${draggedReservation.guestName} → Oda ${targetRoomId}${dateSuffix} (${targetRoom?.floor}. Kat • ${targetRoom ? getRoomTypeName(targetRoom.type) : ''}) blokajına yerleştirildi.`
+        `${res.guestName} → Oda ${targetRoomId}${dateSuffix} (${targetRoom?.floor}. Kat • ${targetRoom ? getRoomTypeName(targetRoom.type) : ''}) blokajına yerleştirildi.`
       );
     }
+  };
 
-    setDraggedResId(null);
-    setDragOverRoomId(null);
-    setDragOverDayIso(null);
+  const handleConfirmCategoryMove = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingCategoryMove) return;
+    if (rcPricingMode === 'SAME_RATE' && !rcReasonCode.trim()) {
+      showNotice('error', 'Aynı fiyat seçildiğinde neden kodu zorunludur.');
+      return;
+    }
+    if (rcPricingMode === 'NEW_CATEGORY_RATE' && (!Number(rcNewRateEur) || Number(rcNewRateEur) <= 0)) {
+      showNotice('error', 'Yeni kategori gecelik fiyatı (EUR) geçerli bir sayı olmalıdır.');
+      return;
+    }
+    if (rcPricingMode === 'CUSTOM_DIFF' && (rcCustomDiffEur.trim() === '' || Number.isNaN(Number(rcCustomDiffEur)))) {
+      showNotice('error', 'Sabit gecelik fark tutarı (EUR) girilmelidir.');
+      return;
+    }
+
+    commitRoomMove(
+      pendingCategoryMove.res,
+      pendingCategoryMove.targetRoomId,
+      pendingCategoryMove.nextCheckIn,
+      pendingCategoryMove.nextCheckOut,
+      pendingCategoryMove.prevSnapshot,
+      pendingCategoryMove.useDateMove,
+      {
+        roomTypeChanged: true,
+        targetRoomType: pendingCategoryMove.targetRoomType,
+        pricingMode: rcPricingMode,
+        effectiveFrom: rcEffectiveFrom,
+        newCategoryRateEur: rcPricingMode === 'NEW_CATEGORY_RATE' ? Number(rcNewRateEur) : undefined,
+        customDiffEur: rcPricingMode === 'CUSTOM_DIFF' ? Number(rcCustomDiffEur) : undefined,
+        reasonCode: rcReasonCode.trim() || rcPricingMode,
+        oldRoomUnused: rcOldRoomUnused,
+      }
+    );
+    setPendingCategoryMove(null);
   };
 
   const handleAdjustStayNights = (res: Reservation, deltaNights: number) => {
@@ -1748,6 +1858,161 @@ export const OdaVeTakvim: React.FC<OdaVeTakvimProps> = ({
                 className="rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
               >
                 Satışa Kapat
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {pendingCategoryMove && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]">
+          <form
+            onSubmit={handleConfirmCategoryMove}
+            className="w-full max-w-md space-y-3 rounded-2xl border border-amber-200 bg-white p-5 shadow-2xl"
+          >
+            <div>
+              <h3 className="text-sm font-black text-slate-900">
+                Kategori Değişikliği — Fiyat Kuralı Seçin
+              </h3>
+              <p className="mt-1 text-xs text-slate-600">
+                <strong>{pendingCategoryMove.res.guestName}</strong>: Oda{' '}
+                <strong>{pendingCategoryMove.res.roomId || 'Havuz'}</strong> (
+                {getRoomTypeName(pendingCategoryMove.res.bookedRoomType)}) → Oda{' '}
+                <strong>{pendingCategoryMove.targetRoomId}</strong> (
+                {getRoomTypeName(pendingCategoryMove.targetRoomType)})
+              </p>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-2.5 hover:bg-slate-50">
+                <input
+                  type="radio"
+                  name="rcPricingMode"
+                  checked={rcPricingMode === 'SAME_RATE'}
+                  onChange={() => setRcPricingMode('SAME_RATE')}
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong className="text-slate-800">Aynı Fiyat (SAME_RATE)</strong>
+                  <span className="block text-[11px] text-slate-500">
+                    Mevcut gecelik fiyat korunur (zorunlu neden kodu).
+                  </span>
+                </span>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-2.5 hover:bg-slate-50">
+                <input
+                  type="radio"
+                  name="rcPricingMode"
+                  checked={rcPricingMode === 'NEW_CATEGORY_RATE'}
+                  onChange={() => setRcPricingMode('NEW_CATEGORY_RATE')}
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong className="text-slate-800">Yeni Kategori Fiyatı</strong>
+                  <span className="block text-[11px] text-slate-500">
+                    Seçilen tarihten itibaren yeni gecelik EUR fiyat uygulanır.
+                  </span>
+                </span>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-2.5 hover:bg-slate-50">
+                <input
+                  type="radio"
+                  name="rcPricingMode"
+                  checked={rcPricingMode === 'CUSTOM_DIFF'}
+                  onChange={() => setRcPricingMode('CUSTOM_DIFF')}
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong className="text-slate-800">Sabit Gecelik Fark (CUSTOM_DIFF)</strong>
+                  <span className="block text-[11px] text-slate-500">
+                    Mevcut gecelik fiyata +/- sabit EUR fark eklenir.
+                  </span>
+                </span>
+              </label>
+            </div>
+
+            {rcPricingMode !== 'SAME_RATE' && (
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-600">Başlangıç</label>
+                  <select
+                    value={rcEffectiveFrom}
+                    onChange={(e) => setRcEffectiveFrom(e.target.value as 'TODAY' | 'TOMORROW')}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  >
+                    <option value="TODAY">Bugünden (TODAY)</option>
+                    <option value="TOMORROW">Yarından (TOMORROW)</option>
+                  </select>
+                </div>
+                {rcPricingMode === 'NEW_CATEGORY_RATE' ? (
+                  <div>
+                    <label className="block font-semibold text-slate-600">Yeni Fiyat (EUR)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      value={rcNewRateEur}
+                      onChange={(e) => setRcNewRateEur(e.target.value)}
+                      placeholder="Örn: 180"
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block font-semibold text-slate-600">Fark (EUR +/-)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={rcCustomDiffEur}
+                      onChange={(e) => setRcCustomDiffEur(e.target.value)}
+                      placeholder="Örn: 25 veya -15"
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600">
+                Neden Kodu / Açıklama {rcPricingMode === 'SAME_RATE' ? '(Zorunlu)' : ''}
+              </label>
+              <input
+                type="text"
+                required={rcPricingMode === 'SAME_RATE'}
+                value={rcReasonCode}
+                onChange={(e) => setRcReasonCode(e.target.value)}
+                placeholder="Örn: Ücretsiz Upgrade / Misafir Şikâyeti"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={rcOldRoomUnused}
+                onChange={(e) => setRcOldRoomUnused(e.target.checked)}
+              />
+              <span>Eski oda kullanılmadı (temiz kalsın)</span>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingCategoryMove(null)}
+                className="rounded-lg border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                İptal
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-amber-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+              >
+                Onayla ve Taşı
               </button>
             </div>
           </form>
