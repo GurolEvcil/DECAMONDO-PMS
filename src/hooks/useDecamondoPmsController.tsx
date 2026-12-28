@@ -2648,7 +2648,8 @@ export function useDecamondoPmsController() {
     openRoomPhysicalStatusModal,
     validateRoomChangeTarget
   } = usePmsReservationActions({ ...baseCtx, getResolvedReservations: () => resolvedReservations });
-  const {    closeRackCardImmediately,
+  const {
+    closeRackCardImmediately,
     deepCloneRackData,
     deleteSingleRoomNoteForRoom,
     getEffectiveCheckInRatesForRes,
@@ -2688,7 +2689,7 @@ export function useDecamondoPmsController() {
   // ==========================================================================
   const getRackDisplayStatus = (room: HotelRoom): RackDisplayStatus => {
     if (room.physicalStatus === "OUT_OF_ORDER") return "OUT_OF_ORDER";
-    if (room.physicalStatus === "CLOSED_TO_SALES") return "CLOSED_TO_SALES";
+    if (room.physicalStatus === "OUT_OF_SERVICE" || room.physicalStatus === "CLOSED_TO_SALES" || Boolean(room.isDirty)) return "CLOSED_TO_SALES";
     const activeGuest = reservations.find(
       (r) => r.lifecycle === "INHOUSE" && r.roomNumber === room.roomNumber
     );
