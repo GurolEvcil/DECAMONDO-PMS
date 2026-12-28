@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Bell, CheckCircle2, Sparkles, Wrench, X } from "lucide-react";
-import { subscribeToTickets } from "../services/ticketMessagingService";
+import { auth } from "../firebase";
+import {
+  getMessagingClientId,
+  subscribeToTickets,
+} from "../services/ticketMessagingService";
 import { subscribeToHkTickets } from "../services/hkMessagingService";
 import type { HkTicket, MaintenanceTicket } from "../types/pms";
 
@@ -139,9 +143,22 @@ export default function CrossDeptAlertOverlay({
     };
   }, []);
 
-  const pushAlert = (item: CrossDeptAlertItem) => {
-    playTelegraphChime(item.eventType);
-    showBrowserNotification(item.title, item.detail);
+  const isSelfTriggered = (t: {
+    lastActorUid?: string | null;
+    lastActorClientId?: string | null;
+  }) => {
+    const myClientId = getMessagingClientId();
+    if (t.lastActorClientId && t.lastActorClientId === myClientId) return true;
+    const currentUid = auth.currentUser?.uid || null;
+    if (currentUid && t.lastActorUid && t.lastActorUid === currentUid) return true;
+    return false;
+  };
+
+  const pushAlert = (item: CrossDeptAlertItem, silent = false) => {
+    if (!silent) {
+      playTelegraphChime(item.eventType);
+      showBrowserNotification(item.title, item.detail);
+    }
     setAlerts((prev) => [item, ...prev].slice(0, 4));
   };
 
@@ -160,6 +177,7 @@ export default function CrossDeptAlertOverlay({
       items.forEach((t) => {
         nextMap.set(t.id, { status: t.status, updatedAt: t.updatedAt });
         const prev = techSnapRef.current.get(t.id);
+        const silent = isSelfTriggered(t);
         if (!prev) {
           pushAlert({
             id: `tech_${t.id}_${Date.now()}`,
@@ -171,7 +189,7 @@ export default function CrossDeptAlertOverlay({
             detail: t.lastMessageText || t.description,
             actorRole: t.createdByName,
             createdAtMs: Date.now(),
-          });
+          }, silent);
         } else if (prev.status !== t.status && t.status === "RESOLVED") {
           pushAlert({
             id: `tech_res_${t.id}_${Date.now()}`,
@@ -183,7 +201,7 @@ export default function CrossDeptAlertOverlay({
             detail: t.lastMessageText,
             actorRole: t.resolvedByName || "Teknik Servis",
             createdAtMs: Date.now(),
-          });
+          }, silent);
         } else if (prev.updatedAt !== t.updatedAt) {
           pushAlert({
             id: `tech_upd_${t.id}_${Date.now()}`,
@@ -195,7 +213,7 @@ export default function CrossDeptAlertOverlay({
             detail: t.lastMessageText,
             actorRole: t.lastMessageSenderRole,
             createdAtMs: Date.now(),
-          });
+          }, silent);
         }
       });
 
@@ -216,6 +234,7 @@ export default function CrossDeptAlertOverlay({
       items.forEach((t) => {
         nextMap.set(t.id, { status: t.status, updatedAt: t.updatedAt });
         const prev = hkSnapRef.current.get(t.id);
+        const silent = isSelfTriggered(t);
         if (!prev) {
           pushAlert({
             id: `hk_${t.id}_${Date.now()}`,
@@ -227,7 +246,7 @@ export default function CrossDeptAlertOverlay({
             detail: t.lastMessageText || t.description,
             actorRole: t.createdByName,
             createdAtMs: Date.now(),
-          });
+          }, silent);
         } else if (prev.status !== t.status && t.status === "RESOLVED") {
           pushAlert({
             id: `hk_res_${t.id}_${Date.now()}`,
@@ -239,7 +258,7 @@ export default function CrossDeptAlertOverlay({
             detail: t.lastMessageText,
             actorRole: t.resolvedByName || "Housekeeping",
             createdAtMs: Date.now(),
-          });
+          }, silent);
         } else if (prev.updatedAt !== t.updatedAt) {
           pushAlert({
             id: `hk_upd_${t.id}_${Date.now()}`,
@@ -251,7 +270,7 @@ export default function CrossDeptAlertOverlay({
             detail: t.lastMessageText,
             actorRole: t.lastMessageSenderRole,
             createdAtMs: Date.now(),
-          });
+          }, silent);
         }
       });
 

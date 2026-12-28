@@ -26,6 +26,15 @@ import {
 const RETENTION_DAYS = 15;
 const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
+const MESSAGING_CLIENT_ID =
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `cli_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+export function getMessagingClientId(): string {
+  return MESSAGING_CLIENT_ID;
+}
+
 function isTicketExpired(createdAtIso: string, expiresAtIso?: string): boolean {
   const nowMs = Date.now();
   if (expiresAtIso) {
@@ -91,6 +100,8 @@ export function subscribeToTickets(
           lastMessageText: String(data.lastMessageText || data.description || ""),
           lastMessageAt: String(data.lastMessageAt || data.createdAt || new Date().toISOString()),
           lastMessageSenderRole: (data.lastMessageSenderRole || "RECEPTION") as TicketSenderRole,
+          lastActorUid: data.lastActorUid ? String(data.lastActorUid) : null,
+          lastActorClientId: data.lastActorClientId ? String(data.lastActorClientId) : null,
         });
       });
       onData(items);
@@ -199,6 +210,8 @@ export async function createTicketWithRoomSync(
     lastMessageText: cleanDesc,
     lastMessageAt: nowIso,
     lastMessageSenderRole: input.createdByRole,
+    lastActorUid: auth.currentUser?.uid || null,
+    lastActorClientId: getMessagingClientId(),
     serverUpdatedAt: serverTimestamp(),
   });
 
@@ -268,6 +281,8 @@ export async function sendTicketMessage(params: {
     lastMessageText: previewText,
     lastMessageAt: nowIso,
     lastMessageSenderRole: params.senderRole,
+    lastActorUid: auth.currentUser?.uid || null,
+    lastActorClientId: getMessagingClientId(),
     serverUpdatedAt: serverTimestamp(),
   });
 
@@ -319,6 +334,8 @@ export async function resolveTicketAndTransferToHousekeeping(params: {
     lastMessageText: "✅ Arıza giderildi (Housekeeping'e aktarıldı)",
     lastMessageAt: nowIso,
     lastMessageSenderRole: "SYSTEM",
+    lastActorUid: auth.currentUser?.uid || null,
+    lastActorClientId: getMessagingClientId(),
     serverUpdatedAt: serverTimestamp(),
   });
 
@@ -388,6 +405,8 @@ export async function syncRoomNoteToTechTicket(params: {
       lastMessageText: params.text,
       lastMessageAt: nowIso,
       lastMessageSenderRole: "RECEPTION",
+      lastActorUid: auth.currentUser?.uid || null,
+      lastActorClientId: getMessagingClientId(),
       serverUpdatedAt: serverTimestamp(),
     });
     batch.set(firstMsgRef, {
@@ -412,6 +431,8 @@ export async function syncRoomNoteToTechTicket(params: {
       lastMessageText: "✅ Oda kartından çözüldü olarak işaretlendi",
       lastMessageAt: nowIso,
       lastMessageSenderRole: "SYSTEM",
+      lastActorUid: auth.currentUser?.uid || null,
+      lastActorClientId: getMessagingClientId(),
       serverUpdatedAt: serverTimestamp(),
     });
   }

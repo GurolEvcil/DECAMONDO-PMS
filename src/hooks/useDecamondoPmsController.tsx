@@ -175,6 +175,27 @@ export function useDecamondoPmsController() {
 
   const [activeModule, setActiveModule] = useState<MainModule>("DASHBOARD");
 
+  const scrollPageToTop = () => {
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+    }
+    if (typeof document !== "undefined") {
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      const mainEl = document.getElementById("pms-main-content");
+      if (mainEl) mainEl.scrollTop = 0;
+    }
+  };
+
+  useEffect(() => {
+    scrollPageToTop();
+    if (typeof requestAnimationFrame !== "undefined") {
+      const rafId = requestAnimationFrame(scrollPageToTop);
+      return () => cancelAnimationFrame(rafId);
+    }
+    return undefined;
+  }, [activeModule]);
+
   const handleModuleChange = (mod: MainModule) => {
     if (mod === activeModule) return;
 
@@ -183,6 +204,7 @@ export function useDecamondoPmsController() {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const focusMainContainer = () => {
+      scrollPageToTop();
       if (typeof document === "undefined") return;
       const mainEl = document.getElementById("pms-main-content");
       if (mainEl) mainEl.focus({ preventScroll: true });
@@ -201,6 +223,7 @@ export function useDecamondoPmsController() {
 
     if (!startVT) {
       setActiveModule(mod);
+      scrollPageToTop();
       if (typeof requestAnimationFrame !== "undefined") {
         requestAnimationFrame(focusMainContainer);
       }
@@ -211,6 +234,7 @@ export function useDecamondoPmsController() {
       flushSync(() => {
         setActiveModule(mod);
       });
+      scrollPageToTop();
     });
 
     transition.finished.catch(() => {}).finally(focusMainContainer);
