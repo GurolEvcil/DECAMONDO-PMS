@@ -1109,6 +1109,25 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // CRM Acenta / Kurumsal Şirket Profilleri (delete yasak)
+    match /crm_accounts/{accountId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if false;
+    }
+
+    // CRM Acenta Avans Dağıtımları (append-only)
+    match /advance_allocations/{allocId} {
+      allow read, create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+
+    // 3-Yönlü Departmanlar Arası Canlı Bildirimler (saha aboneleri dahil)
+    match /cross_dept_notifications/{notifId} {
+      allow read, create: if true;
+      allow update: if isAuthenticated();
+      allow delete: if false;
+    }
+
     // Strict Append-Only KASA Shift Reconciliations (Blind Drop)
     match /kasa_shift_reconciliations/{reconId} {
       allow read: if isAuthenticated();

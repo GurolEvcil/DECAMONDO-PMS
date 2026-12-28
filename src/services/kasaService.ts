@@ -3127,3 +3127,314 @@ export async function syncLegacyPaymentToKasaAtomic(params: {
   await syncReservationSummaryFromKasa(folioId);
   return entry;
 }
+
+export function generateReceiptNo(businessDate: string): string {
+  const year = (businessDate || new Date().toISOString()).slice(0, 4);
+  const seq = String(Math.floor(100000 + (Date.now() % 900000)));
+  return `MAK-${year}-${seq}`;
+}
+
+/**
+ * Paket 1.2: KASA PAID-OUT → INHOUSE Oda Alt Folyosu atomik köprüsü.
+ * %0 KDV / %0 KV kilitli; reservations/{id}.extraCharges içine idempotent işlenir.
+ */
+export async function postPaidOutToRoom(params: {
+  businessDate: string;
+  reservationId: string;
+  roomNumber: string;
+  shiftId: string;
+  currency: KasaCurrency;
+  amount: number;
+  description: string;
+  docNo?: string;
+  fxRates: KasaFxRate[];
+  actor: KasaActor;
+  idempotencyKey?: string;
+}): Promise<KasaLedgerEntry> {
+  const amt = round2(Math.abs(params.amount));
+  if (amt <= 0) throw new Error("Paid-Out tutarı 0'dan büyük olmalıdır.");
+  const folioId = `FOL_RES_${params.reservationId}`;
+  await ensureFolioWithWindows({
+    folioId,
+    folioType: "GUEST",
+    reservationId: params.reservationId,
+    roomNumber: params.roomNumber,
+    title: `Oda ${params.roomNumber}`,
+  });
+
+  const entry = await postLedgerEntryAtomic({
+    idempotencyKey: params.idempotencyKey || createIdempotencyKey("PAIDOUT"),
+    businessDate: params.businessDate,
+    folioId,
+    windowNo: 2,
+    shiftId: params.shiftId,
+    entryType: "PAID_OUT",
+    code: "PAID_OUT",
+    currency: params.currency,
+    amount: amt,
+    paymentChannel: "CASH",
+    docNo: params.docNo,
+    description: params.description.trim() || "Misafir Nakit Avans (Paid-Out)",
+    deptCodes: [...DEFAULT_KASA_DEPARTMENT_CODES],
+    fxRates: params.fxRates,
+    actor: params.actor,
+  });
+
+  // reservations/{id}.extraCharges içine idempotent [PAID-OUT] satırı ekle
+  const resRef = doc(db, "reservations", params.reservationId);
+  const resSnap = await getDoc(resRef);
+  if (resSnap.exists()) {
+    const existing = Array.isArray(resSnap.data()?.extraCharges)
+      ? (resSnap.data()?.extraCharges as Array<Record<string, unknown>>)
+      : [];
+    const kasaChargeId = `kasa_${entry.entry_id}`;
+    if (!existing.some((c) => c.id === kasaChargeId || c.kasaEntryId === entry.entry_id)) {
+      await updateDoc(resRef, {
+        extraCharges: [
+          ...existing,
+          {
+            id: kasaChargeId,
+            kasaEntryId: entry.entry_id,
+            entryType: "PAID_OUT",
+            date: params.businessDate,
+            serviceNote: `[PAID-OUT] ${entry.description}`,
+            amount: entry.base_amount,
+            currency: entry.currency,
+            origAmount: entry.amount,
+            fxRate: entry.fx_rate,
+            docNo: entry.doc_no || "",
+          },
+        ],
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+  await syncReservationSummaryFromKasa(folioId);
+  return entry;
+}
+
+/**
+ * Paket 2.1: Check-In öncesi bireysel rezervasyon depozitosu (TDHP 340.01).
+ */
+export async function postReservationDepositPayment(params: {
+  businessDate: string;
+  reservationId: string;
+  resCode: string;
+  guestName: string;
+  shiftId: string;
+  currency: KasaCurrency;
+  amount: number;
+  paymentChannel: LedgerPaymentChannel;
+  description?: string;
+  docNo?: string;
+  fxRates: KasaFxRate[];
+  actor: KasaActor;
+  idempotencyKey?: string;
+}): Promise<{ entry: KasaLedgerEntry; receiptNo: string }> {
+  const amt = round2(Math.abs(params.amount));
+  if (amt <= 0) throw new Error("Depozito tutarı 0'dan büyük olmalıdır.");
+  const depositFolioId = `FOL_DEP_${params.reservationId}`;
+  await ensureFolioWithWindows({
+    folioId: depositFolioId,
+    folioType: "DEPOSIT",
+    reservationId: params.reservationId,
+    roomNumber: null,
+    title: `Depozito · ${params.guestName} (${params.resCode})`,
+  });
+
+  const receiptNo = generateReceiptNo(params.businessDate);
+  const code = params.paymentChannel === "CASH" ? "CASH_IN" : params.paymentChannel === "BANK" ? "PAY_BANK" : "PAY_POS";
+  const entry = await postLedgerEntryAtomic({
+    idempotencyKey: params.idempotencyKey || createIdempotencyKey("DEP"),
+    businessDate: params.businessDate,
+    folioId: depositFolioId,
+    windowNo: 1,
+    shiftId: params.shiftId,
+    entryType: "PAYMENT",
+    code,
+    currency: params.currency,
+    amount: -amt,
+    paymentChannel: params.paymentChannel,
+    docNo: params.docNo || receiptNo,
+    description: params.description?.trim() || `Konaklama Depozitosu (${params.resCode}) · ${receiptNo}`,
+    deptCodes: [...DEFAULT_KASA_DEPARTMENT_CODES],
+    fxRates: params.fxRates,
+    actor: params.actor,
+  });
+
+  const resRef = doc(db, "reservations", params.reservationId);
+  const resSnap = await getDoc(resRef);
+  if (resSnap.exists()) {
+    const curPaid = Number(resSnap.data()?.paidAmount) || 0;
+    const curDep = Number(resSnap.data()?.depositBalanceTry) || 0;
+    const total = Number(resSnap.data()?.totalAmount) || 0;
+    const addedTry = Math.abs(entry.base_amount);
+    const nextPaid = round2(curPaid + addedTry);
+    const nextDep = round2(curDep + addedTry);
+    await updateDoc(resRef, {
+      paidAmount: nextPaid,
+      depositBalanceTry: nextDep,
+      paymentStatus: total > 0 && nextPaid >= total - 0.005 ? "ODENDI" : "KISMI_ODENDI",
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return { entry, receiptNo };
+}
+
+/**
+ * Paket 2.2: CRM Acenta Profili Ön Şartlı Avans / Depozito Tahsilatı (TDHP 340.02).
+ * CRM'de ACTIVE profil yoksa ERR_CRM_AGENCY_REQUIRED ile kesin reddeder.
+ */
+export async function postAgencyAdvanceOrDeposit(params: {
+  businessDate: string;
+  crmAccountId: string;
+  scope: "POOL_ADVANCE" | "LINKED_RESERVATIONS";
+  shiftId: string;
+  currency: KasaCurrency;
+  amount: number;
+  paymentChannel: LedgerPaymentChannel;
+  bankRefNo?: string;
+  note?: string;
+  linkedAllocations?: Array<{ reservationId: string; resCode: string; amountTry: number }>;
+  fxRates: KasaFxRate[];
+  actor: KasaActor;
+  idempotencyKey?: string;
+}): Promise<{ entry: KasaLedgerEntry; receiptNo: string; newAdvanceBalanceTry: number }> {
+  if (!params.crmAccountId?.trim()) {
+    throw new Error(
+      "ERR_CRM_AGENCY_REQUIRED: Ön ödeme veya depozito almadan önce CRM modülünde aktif bir acenta profili oluşturulmalıdır."
+    );
+  }
+  const crmRef = doc(db, "crm_accounts", params.crmAccountId.trim());
+  const crmSnap = await getDoc(crmRef);
+  if (!crmSnap.exists() || crmSnap.data()?.status !== "ACTIVE") {
+    throw new Error(
+      "ERR_CRM_AGENCY_REQUIRED: Seçilen acenta CRM modülünde kayıtlı veya ACTIVE değil. Önce CRM'de acenta profili oluşturun."
+    );
+  }
+  const amt = round2(Math.abs(params.amount));
+  if (amt <= 0) throw new Error("Avans tutarı 0'dan büyük olmalıdır.");
+
+  const advanceFolioId = `city_advance_${params.crmAccountId.trim()}`;
+  const crmTitle = String(crmSnap.data()?.title || params.crmAccountId);
+  await ensureFolioWithWindows({
+    folioId: advanceFolioId,
+    folioType: "CITY_ADVANCE",
+    reservationId: null,
+    roomNumber: null,
+    title: `Acenta Avans (340.02) · ${crmTitle}`,
+  });
+
+  const receiptNo = generateReceiptNo(params.businessDate);
+  const entry = await postLedgerEntryAtomic({
+    idempotencyKey: params.idempotencyKey || createIdempotencyKey("AGNADV"),
+    businessDate: params.businessDate,
+    folioId: advanceFolioId,
+    windowNo: 1,
+    shiftId: params.shiftId,
+    entryType: "PAYMENT",
+    code: "340.02",
+    currency: params.currency,
+    amount: -amt,
+    paymentChannel: params.paymentChannel,
+    docNo: params.bankRefNo?.trim() || receiptNo,
+    description: params.note?.trim() || `Acenta Avans Tahsilatı (${crmTitle}) · ${receiptNo}`,
+    deptCodes: [...DEFAULT_KASA_DEPARTMENT_CODES],
+    fxRates: params.fxRates,
+    actor: params.actor,
+  });
+
+  const addedTry = Math.abs(entry.base_amount);
+  const prevAdvTry = Number(crmSnap.data()?.advanceBalanceTry) || 0;
+  const prevByCur = (crmSnap.data()?.advanceBalancesByCurrency || {}) as Record<string, number>;
+  const newAdvanceBalanceTry = round2(prevAdvTry + addedTry);
+  await updateDoc(crmRef, {
+    advanceBalanceTry: newAdvanceBalanceTry,
+    advanceBalancesByCurrency: {
+      ...prevByCur,
+      [params.currency]: round2((Number(prevByCur[params.currency]) || 0) + amt),
+    },
+    updatedAt: nowIso(),
+  });
+
+  if (params.scope === "LINKED_RESERVATIONS" && params.linkedAllocations?.length) {
+    const ts = nowIso();
+    for (const al of params.linkedAllocations) {
+      const allocTry = round2(Math.abs(al.amountTry));
+      if (allocTry <= 0) continue;
+      const allocId = `alloc_${entry.entry_id}_${al.reservationId}`;
+      await setDoc(doc(db, "advance_allocations", allocId), {
+        id: allocId,
+        crm_account_id: params.crmAccountId.trim(),
+        reservation_id: al.reservationId,
+        res_code: al.resCode,
+        receipt_no: receiptNo,
+        ledger_entry_id: entry.entry_id,
+        amount_try: allocTry,
+        currency: params.currency,
+        amount_orig: round2(allocTry / (entry.fx_rate || 1)),
+        fx_rate: entry.fx_rate || 1,
+        created_by: params.actor.uid,
+        created_at: ts,
+      });
+      const rRef = doc(db, "reservations", al.reservationId);
+      const rSnap = await getDoc(rRef);
+      if (rSnap.exists()) {
+        const curPaid = Number(rSnap.data()?.paidAmount) || 0;
+        const total = Number(rSnap.data()?.totalAmount) || 0;
+        const nextPaid = round2(curPaid + allocTry);
+        await updateDoc(rRef, {
+          paidAmount: nextPaid,
+          depositBalanceTry: round2((Number(rSnap.data()?.depositBalanceTry) || 0) + allocTry),
+          paymentStatus: total > 0 && nextPaid >= total - 0.005 ? "ODENDI" : "KISMI_ODENDI",
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+  }
+
+  return { entry, receiptNo, newAdvanceBalanceTry };
+}
+
+/**
+ * Paket 2.2: Acenta Avansından (340.02) Rezervasyon P1 Borcunu Mahsup Et (nakit kasaya dokunmaz).
+ */
+export async function offsetP1FromCrmAgencyAdvance(params: {
+  businessDate: string;
+  crmAccountId: string;
+  reservationId: string;
+  amountTry: number;
+  fxRates: KasaFxRate[];
+  actor: KasaActor;
+}): Promise<void> {
+  const crmRef = doc(db, "crm_accounts", params.crmAccountId.trim());
+  const crmSnap = await getDoc(crmRef);
+  if (!crmSnap.exists() || crmSnap.data()?.status !== "ACTIVE") {
+    throw new Error("ERR_CRM_AGENCY_REQUIRED: Aktif CRM acenta profili bulunamadı.");
+  }
+  const avail = round2(Number(crmSnap.data()?.advanceBalanceTry) || 0);
+  const offset = round2(Math.abs(params.amountTry));
+  if (offset <= 0 || offset > avail + 0.005) {
+    throw new Error(`Yetersiz acenta avans bakiyesi (mevcut: ${avail.toFixed(2)} TL).`);
+  }
+  const advanceFolioId = `city_advance_${params.crmAccountId.trim()}`;
+  const guestFolioId = `FOL_RES_${params.reservationId}`;
+  await transferFolioEntryAtomic({
+    businessDate: params.businessDate,
+    fromFolioId: advanceFolioId,
+    fromWindowNo: 1,
+    toFolioId: guestFolioId,
+    toWindowNo: 1,
+    amount: offset,
+    currency: "TRY",
+    description: `Acenta Avansından (340.02) P1 Mahsubu`,
+    fxRates: params.fxRates,
+    actor: params.actor,
+    approvedBy: params.actor.uid,
+  });
+  await updateDoc(crmRef, {
+    advanceBalanceTry: round2(Math.max(0, avail - offset)),
+    updatedAt: nowIso(),
+  });
+  await syncReservationSummaryFromKasa(guestFolioId);
+}
