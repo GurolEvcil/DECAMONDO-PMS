@@ -1122,6 +1122,19 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Merkezi Bildirim Havuzu (3 departman + PhoneSubscriberPortal)
+    match /notification_pool/{poolId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll([
+                        'eventType', 'roomNumber', 'sourceDept', 'targetDepts',
+                        'actorName', 'title', 'body', 'createdAt'
+                      ]);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                        'readByDepts', 'archivedAtBusinessDate'
+                      ]);
+      allow delete: if false;
+    }
+
     // 3-Yönlü Departmanlar Arası Canlı Bildirimler (saha aboneleri dahil)
     match /cross_dept_notifications/{notifId} {
       allow read, create: if true;

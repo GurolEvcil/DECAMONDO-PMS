@@ -1,3 +1,4 @@
+import { subscribeNotificationPool, isUnreadForDept } from "../services/notificationPoolService";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { normalizeDepartment } from "../utils/departmentRole";
@@ -169,6 +170,41 @@ export default function CrossDeptAlertOverlay({
     }
     setAlerts((prev) => [item, ...prev].slice(0, 4));
   };
+
+  // Merkezi Bildirim Havuzu (notification_pool) Canlı Dinleyicisi
+  useEffect(() => {
+    const viewerDept: TriDepartment = normalizeDepartment(currentUserRole);
+    const unsubPool = subscribeNotificationPool(viewerDept, (items) => {
+      for (const item of items) {
+        if (!isUnreadForDept(item, viewerDept)) continue;
+        const createdAtMs = Date.parse(item.createdAt) || 0;
+        if (
+          !shouldTriggerCrossDeptSound({
+            viewerDept,
+            targetDepts: item.targetDepts,
+            createdAtMs,
+            sessionStartedAtMs: sessionStartedAtRef.current,
+            dedupKey: item.dedupKey || item.id,
+            playedKeys: playedCrossKeysRef.current,
+          })
+        ) {
+          continue;
+        }
+        playedCrossKeysRef.current.add(item.dedupKey || item.id);
+        pushAlert({
+          id: `np-${item.id}`,
+          dept: item.sourceDept === "TECHNICIAN" ? "TECH" : "HK",
+          eventType: item.eventType === "TICKET_CREATED" ? "CREATED" : "UPDATED",
+          title: item.title,
+          detail: item.body,
+          roomNumber: item.roomNumber,
+          ticketCode: item.metadata?.ticketCode || item.sourceDept,
+          createdAtMs,
+        });
+      }
+    });
+    return () => unsubPool();
+  }, [currentUserRole]);
 
   // 3-Yönlü Oda Statü ve Departmanlar Arası Canlı Bildirim Dinleyicisi
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { pushToNotificationPool } from "../../services/notificationPoolService";
 import React, { useState } from "react";
 import { doc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { X, CheckCircle2, Wrench, Sparkles } from "lucide-react";
@@ -76,6 +77,17 @@ export function MobileRoomStatusSheet({
         createdAt: Date.now(),
       });
 
+      await pushToNotificationPool({
+        dedupKey: `room_${room.roomNumber}_${physicalStatus}_${isDirty}_${Math.floor(Date.now() / 3000)}`,
+        eventType: "ROOM_STATUS_CHANGED",
+        roomNumber: room.roomNumber,
+        actorRole,
+        actorName,
+        title: `Oda ${room.roomNumber} • ${!isDirty && !isBlocking ? "Temizlendi" : physicalStatus}`,
+        body: `${actorName} (${sourceDept}): ${isDirty ? "KİRLİ" : "TEMİZ"} · ${physicalStatus}${reason.trim() ? ` — ${reason.trim()}` : ""}`,
+        metadata: { newStatus: physicalStatus, reason: reason.trim() },
+        priority: isBlocking ? "CRITICAL" : "NORMAL",
+      });
       onSuccess(`Oda ${room.roomNumber} güncellendi ve diğer 2 departmana bildirildi.`);
       onClose();
     } catch (err) {
@@ -277,6 +289,17 @@ export function MobileCrossTicketSheet({
         createdAt: Date.now(),
       });
 
+      await pushToNotificationPool({
+        dedupKey: `ticket_${id}`,
+        eventType: "TICKET_CREATED",
+        roomNumber,
+        actorRole,
+        actorName,
+        title: `Oda ${roomNumber} • Yeni ${targetType === "TECH" ? "Teknik Arıza" : "HK Talebi"} (${code})`,
+        body: `${actorName}: ${desc}`,
+        metadata: { ticketId: id, ticketCode: code },
+        priority: closeToSales ? "CRITICAL" : "HIGH",
+      });
       onSuccess(`${code} oluşturuldu ve ilgili departmanlara bildirildi.`);
       onClose();
     } catch (err) {
