@@ -49,6 +49,23 @@ export default function MobileFieldApp({
   });
   const [toast, setToast] = useState("");
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [desktopSiteZoom, setDesktopSiteZoom] = useState(1);
+
+  useEffect(() => {
+    const calcZoom = () => {
+      if (typeof window === "undefined") return;
+      const isTouch = (navigator.maxTouchPoints || 0) > 0;
+      const minScreen = Math.min(window.screen?.width || 9999, window.screen?.height || 9999);
+      if (isTouch && minScreen <= 540 && window.innerWidth >= 700) {
+        setDesktopSiteZoom(Number(Math.min(2.5, Math.max(1, window.innerWidth / 390)).toFixed(2)));
+      } else {
+        setDesktopSiteZoom(1);
+      }
+    };
+    calcZoom();
+    window.addEventListener("resize", calcZoom);
+    return () => window.removeEventListener("resize", calcZoom);
+  }, []);
   const [techTickets, setTechTickets] = useState<SimpleTicket[]>([]);
   const [hkTickets, setHkTickets] = useState<SimpleTicket[]>([]);
 
@@ -98,7 +115,7 @@ export default function MobileFieldApp({
   const activeList = tab === "TECH" ? techTickets : hkTickets;
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#f1f5f9] text-[#0f172a] flex flex-col">
+    <div style={desktopSiteZoom > 1 ? { zoom: desktopSiteZoom } : undefined} className="min-h-[100dvh] w-full bg-[#f1f5f9] text-[#0f172a] flex flex-col">
       {/* Koyu #0f172a Üst Bar (mobile_field_preview ile birebir) */}
       <header className="sticky top-0 z-30 bg-[#0f172a] text-white px-4 py-3.5 pt-[max(0.875rem,env(safe-area-inset-top))] flex items-center justify-between gap-2 shadow-md">
         <div className="min-w-0">
