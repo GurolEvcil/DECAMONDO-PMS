@@ -37,13 +37,11 @@ import {
 } from "../../services/kasaService";
 import KasaFrontDeskTab from "./KasaFrontDeskTab";
 import KasaFolioTab, { type SimplePmsReservation } from "./KasaFolioTab";
-import KasaNightAuditTab, {
-  type NightAuditReservationRef,
-} from "./KasaNightAuditTab";
+import type { NightAuditReservationRef } from "./KasaNightAuditTab";
 import KasaReportsTab from "./KasaReportsTab";
 import { formatRate } from "./kasaReportExport";
 
-type KasaTabId = "FRONT_DESK" | "FOLIOS" | "NIGHT_AUDIT" | "REPORTS";
+type KasaTabId = "FRONT_DESK" | "FOLIOS" | "REPORTS";
 
 export interface KasaModuleProps {
   systemToday: string;
@@ -283,21 +281,6 @@ export default function KasaModule({
           fxRates={fxRates}
           deptCodes={deptCodes}
           onNotify={onNotify}
-        />
-      )}
-
-      {activeTab === "NIGHT_AUDIT" && (
-        <KasaNightAuditTab
-          businessDate={systemToday}
-          businessDateDoc={businessDateDoc}
-          actor={actor}
-          reservations={reservations}
-          folios={folios}
-          todayEntries={todayEntries}
-          fxRates={fxRates}
-          deptCodes={deptCodes}
-          onNotify={onNotify}
-          shift={activeDailyShift}
         />
       )}
 
