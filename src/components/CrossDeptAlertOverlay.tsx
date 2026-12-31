@@ -126,7 +126,8 @@ export default function CrossDeptAlertOverlay({
   onSelectChannel,
   currentUserRole,
 }: CrossDeptAlertOverlayProps) {
-  const sessionStartedAtRef = useRef<number>(Date.now());
+  const sessionStartedAtRef = useRef<number>(Date.now() - 60000);
+  const poolInitRef = useRef<boolean>(false);
   const playedCrossKeysRef = useRef<Set<string>>(new Set());
   const [alerts, setAlerts] = useState<CrossDeptAlertItem[]>([]);
 
@@ -175,22 +176,17 @@ export default function CrossDeptAlertOverlay({
   useEffect(() => {
     const viewerDept: TriDepartment = normalizeDepartment(currentUserRole);
     const unsubPool = subscribeNotificationPool(viewerDept, (items) => {
+      if (!poolInitRef.current) {
+        items.forEach((it) => playedCrossKeysRef.current.add(it.dedupKey || it.id));
+        poolInitRef.current = true;
+        return;
+      }
       for (const item of items) {
         if (!isUnreadForDept(item, viewerDept)) continue;
-        const createdAtMs = Date.parse(item.createdAt) || 0;
-        if (
-          !shouldTriggerCrossDeptSound({
-            viewerDept,
-            targetDepts: item.targetDepts,
-            createdAtMs,
-            sessionStartedAtMs: sessionStartedAtRef.current,
-            dedupKey: item.dedupKey || item.id,
-            playedKeys: playedCrossKeysRef.current,
-          })
-        ) {
-          continue;
-        }
-        playedCrossKeysRef.current.add(item.dedupKey || item.id);
+        const key = item.dedupKey || item.id;
+        if (playedCrossKeysRef.current.has(key)) continue;
+        playedCrossKeysRef.current.add(key);
+        const createdAtMs = Date.parse(item.createdAt) || Date.now();
         pushAlert({
           id: `np-${item.id}`,
           dept: item.sourceDept === "TECHNICIAN" ? "TECH" : "HK",
@@ -199,6 +195,7 @@ export default function CrossDeptAlertOverlay({
           detail: item.body,
           roomNumber: item.roomNumber,
           ticketCode: item.metadata?.ticketCode || item.sourceDept,
+          actorRole: item.actorRole || item.sourceDept,
           createdAtMs,
         });
       }
@@ -251,7 +248,8 @@ export default function CrossDeptAlertOverlay({
             detail: d.message || "Oda statüsü güncellendi.",
             roomNumber: d.roomNumber || "-",
             ticketCode: d.sourceDept || "ODA",
-            createdAt: new Date(createdAtMs || Date.now()).toISOString(),
+            actorRole: d.sourceDept || "HOUSEKEEPING",
+            createdAtMs: createdAtMs || Date.now(),
           });
         });
       },

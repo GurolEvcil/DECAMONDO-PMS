@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "test:kasa": "tsx --test tests/kasaEdgeCases.test.ts",
     "test:lifecycle": "tsx --test src/services/__tests__/kasaLifecycleIntegration.test.ts src/services/__tests__/kasaBalanceSync.test.ts",
-    "test": "tsx --test tests/kasaEdgeCases.test.ts src/services/__tests__/kasaLifecycleIntegration.test.ts"
+    "test": "tsx --test tests/kasaEdgeCases.test.ts src/services/__tests__/kasaLifecycleIntegration.test.ts src/services/__tests__/kasaBalanceSync.test.ts src/services/__tests__/kasaPaidOutSync.test.ts src/services/__tests__/crmAgencyAdvancePrerequisite.test.ts src/services/__tests__/triDeptOpsAndEodArchive.test.ts src/services/__tests__/notificationPool.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

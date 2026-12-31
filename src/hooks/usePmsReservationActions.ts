@@ -388,7 +388,7 @@ export function usePmsReservationActions(base: any) {
         )} · ${nextDaySource} kurları güncellendi.`,
       });
     } catch (err) {
-      setBannerMsg({ type: "error", text: "End of Day gün kapama işlemi Firestore'a yazılamadı." });
+      setBannerMsg({ type: "error", text: `End of Day gün kapama işlemi tamamlanamadı: ${err instanceof Error ? err.message : "Firestore yazma hatası"}` });
       handleFirestoreError(err, OperationType.WRITE, `end_of_day_logs/${reportId}`);
     } finally {
       setIsClosingDay(false);

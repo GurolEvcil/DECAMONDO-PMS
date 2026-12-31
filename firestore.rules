@@ -1173,7 +1173,7 @@ service cloud.firestore {
                        resource.data.status != 'CLOSED' &&
                        areImmutableFieldsUnchanged(['date', 'opened_at', 'opening_ledger_totals']) &&
                        ((resource.data.status == 'OPEN' &&
-                         request.resource.data.status in ['OPEN', 'AUDITING']) ||
+                         request.resource.data.status in ['OPEN', 'AUDITING', 'CLOSED']) ||
                         (resource.data.status == 'AUDITING' &&
                          request.resource.data.status == 'AUDITING') ||
                         (resource.data.status == 'AUDITING' &&
