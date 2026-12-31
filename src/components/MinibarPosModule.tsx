@@ -67,7 +67,10 @@ export default function MinibarPosModule({
   const [cart, setCart] = useState<Record<string, number>>({});
   const [isPosting, setIsPosting] = useState(false);
 
-  // Manuel Konaklama POST (Her zaman ÜST FOLYO'ya işlenir)
+  // Hızlı POSTING (Konaklama -> Üst Folyo; Minibar/Laundry/Airport Transfer/Paid-Out -> Alt Folyo)
+  const [postingType, setPostingType] = useState<
+    "KONAKLAMA" | "MİNİBAR" | "LAUNDRY" | "AIRPORT_TRANSFER" | "PAID_OUT" | "FB_DIGER"
+  >("KONAKLAMA");
   const [accommAmount, setAccommAmount] = useState("");
   const [accommCurrency, setAccommCurrency] = useState<"EUR" | "USD" | "TRY">("EUR");
   const [accommNote, setAccommNote] = useState("");
@@ -241,10 +244,10 @@ export default function MinibarPosModule({
           </div>
           <div>
             <h1 className="text-sm font-extrabold text-slate-900 tracking-wide">
-              MİNİBAR, F&amp;B &amp; HIZLI POS YÖNETİMİ (€ BAZLI)
+              POSTING — ODA FOLYOSUNA HARCAMA &amp; KONAKLAMA İŞLEME
             </h1>
             <p className="text-xs text-slate-500">
-              Euro (€) fiyatlandırma, aktif kur karşılığı ve tek tıkla odaya folyo POST
+              Minibar, Laundry, Airport Transfer, Konaklama ve Paid-Out kalemlerini tek noktadan oda folyosuna işleyin
             </p>
           </div>
         </div>
@@ -255,22 +258,44 @@ export default function MinibarPosModule({
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
-          <span>Yeni Ürün / Hizmet Ekle</span>
+          <span>Yeni Katalog Ürünü Ekle</span>
         </button>
       </div>
 
-      {/* KONAKLAMA MANUEL POST (HER ZAMAN ÜST FOLYO'YA İŞLENİR) */}
+      {/* HIZLI POSTING PANELİ (KONAKLAMA -> ÜST FOLYO · DİĞERLERİ -> ALT FOLYO) */}
       <div className="bg-emerald-50/80 rounded-[var(--pms-radius)] border border-emerald-300 p-4 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <BedDouble className="w-4 h-4 text-emerald-700" />
             <span className="text-xs font-extrabold text-emerald-950 uppercase tracking-wide">
-              Konaklama Ücreti Manuel POST (Üst Folyo)
+              POSTING İŞLEMİ ({postingType === "KONAKLAMA" ? "ÜST FOLYO" : "ALT FOLYO"})
             </span>
           </div>
-          <span className="text-[11px] font-bold text-emerald-800">
-            Girilen konaklama tutarı her zaman seçili odanın Üst Folyosuna işlenir.
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "KONAKLAMA", label: "Konaklama (Üst Folyo)" },
+                { id: "MİNİBAR", label: "Minibar" },
+                { id: "LAUNDRY", label: "Laundry" },
+                { id: "AIRPORT_TRANSFER", label: "Airport Transfer" },
+                { id: "PAID_OUT", label: "Paid-Out" },
+                { id: "FB_DIGER", label: "F&B / Diğer" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPostingType(opt.id)}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold border cursor-pointer transition ${
+                  postingType === opt.id
+                    ? "bg-emerald-700 text-white border-emerald-700 shadow-xs"
+                    : "bg-white text-emerald-950 border-emerald-300 hover:bg-emerald-100"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <form
@@ -283,7 +308,7 @@ export default function MinibarPosModule({
             }
             const num = Number(accommAmount);
             if (!Number.isFinite(num) || num <= 0) {
-              setAccommFeedback({ type: "err", text: "Lütfen 0'dan büyük geçerli bir konaklama tutarı girin." });
+              setAccommFeedback({ type: "err", text: "Lütfen 0'dan büyük geçerli bir tutar girin." });
               return;
             }
             setIsPostingAccomm(true);
@@ -307,15 +332,6 @@ export default function MinibarPosModule({
                 throw new Error("Rezervasyon kaydı bulunamadı.");
               }
               const rData = snap.data() as Record<string, unknown>;
-              const prevDaily = (rData.dailyRatesEUR && typeof rData.dailyRatesEUR === "object"
-                ? { ...(rData.dailyRatesEUR as Record<string, number>) }
-                : {}) as Record<string, number>;
-              const baseDay = systemToday || activeTargetRes.checkIn || new Date().toISOString().slice(0, 10);
-              const newKey = `${baseDay}#pos_${Date.now()}`;
-              prevDaily[newKey] = eurEquivalent;
-
-              const prevPosted = Array.isArray(rData.postedNights) ? (rData.postedNights as string[]) : [];
-              const nextPosted = prevPosted.includes(baseDay) ? prevPosted : [...prevPosted, baseDay];
               const prevTotal = Number(rData.totalAmount) || 0;
               const prevPaid = Number(rData.paidAmount) || 0;
               const nextTotal = Math.round((prevTotal + tlAmount) * 100) / 100;
@@ -326,23 +342,71 @@ export default function MinibarPosModule({
                     ? "KISMI_ODENDI"
                     : "ODENMEDI";
 
-              await updateDoc(resRef, {
-                dailyRatesEUR: prevDaily,
-                postedNights: nextPosted,
-                totalAmount: nextTotal,
-                paymentStatus: nextPaymentStatus,
-              });
+              const baseDay = systemToday || activeTargetRes.checkIn || new Date().toISOString().slice(0, 10);
+
+              if (postingType === "KONAKLAMA") {
+                const prevDaily = (rData.dailyRatesEUR && typeof rData.dailyRatesEUR === "object"
+                  ? { ...(rData.dailyRatesEUR as Record<string, number>) }
+                  : {}) as Record<string, number>;
+                const newKey = `${baseDay}#pos_${Date.now()}`;
+                prevDaily[newKey] = eurEquivalent;
+                const prevPosted = Array.isArray(rData.postedNights) ? (rData.postedNights as string[]) : [];
+                const nextPosted = prevPosted.includes(baseDay) ? prevPosted : [...prevPosted, baseDay];
+
+                await updateDoc(resRef, {
+                  dailyRatesEUR: prevDaily,
+                  postedNights: nextPosted,
+                  totalAmount: nextTotal,
+                  paymentStatus: nextPaymentStatus,
+                });
+              } else {
+                const typeLabelMap: Record<string, string> = {
+                  "MİNİBAR": "MİNİBAR",
+                  LAUNDRY: "LAUNDRY",
+                  AIRPORT_TRANSFER: "AIRPORT TRANSFER",
+                  PAID_OUT: "PAID-OUT",
+                  FB_DIGER: "F&B / DİĞER",
+                };
+                const label = typeLabelMap[postingType] || postingType;
+                const curSym = accommCurrency === "EUR" ? "€" : accommCurrency === "USD" ? "$" : "TL";
+                const noteText = accommNote.trim()
+                  ? `${label}: ${accommNote.trim()} (${num.toLocaleString("tr-TR")} ${curSym})`
+                  : `${label} (${num.toLocaleString("tr-TR")} ${curSym})`;
+                const prevExtras = Array.isArray(rData.extraCharges) ? rData.extraCharges : [];
+                const nowTime = new Date().toLocaleTimeString("tr-TR", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  second: "2-digit",
+                });
+                await updateDoc(resRef, {
+                  extraCharges: [
+                    ...prevExtras,
+                    {
+                      id: `POST-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                      serviceNote: noteText.toLocaleUpperCase("tr-TR"),
+                      amount: tlAmount,
+                      postedAt: `${baseDay} ${nowTime}`,
+                      postedBy: "POSTING",
+                      splitOwner: "MAIN",
+                    },
+                  ],
+                  totalAmount: nextTotal,
+                  paymentStatus: nextPaymentStatus,
+                });
+              }
 
               setAccommFeedback({
                 type: "ok",
-                text: `Oda ${activeTargetRes.roomNumber} Üst Folyosuna ${num.toLocaleString("tr-TR")} ${accommCurrency} (${tlAmount.toLocaleString("tr-TR")} TL) konaklama ücreti işlendi.${accommNote.trim() ? ` (${accommNote.trim()})` : ""}`,
+                text: `Oda ${activeTargetRes.roomNumber} ${
+                  postingType === "KONAKLAMA" ? "Üst Folyosuna" : "Alt Folyosuna"
+                } ${num.toLocaleString("tr-TR")} ${accommCurrency} (${tlAmount.toLocaleString("tr-TR")} TL) işlendi.`,
               });
               setAccommAmount("");
               setAccommNote("");
             } catch (err) {
               setAccommFeedback({
                 type: "err",
-                text: err instanceof Error ? err.message : "Konaklama POST işlemi başarısız oldu.",
+                text: err instanceof Error ? err.message : "POSTING işlemi başarısız oldu.",
               });
             } finally {
               setIsPostingAccomm(false);
@@ -381,7 +445,7 @@ export default function MinibarPosModule({
             </select>
           </div>
           <div className="md:col-span-2">
-            <label className="block text-[11px] font-bold text-emerald-950 mb-1">Konaklama Tutarı *</label>
+            <label className="block text-[11px] font-bold text-emerald-950 mb-1">Tutar *</label>
             <input
               type="number"
               required
@@ -399,7 +463,11 @@ export default function MinibarPosModule({
               type="text"
               value={accommNote}
               onChange={(e) => setAccommNote(e.target.value)}
-              placeholder="Örn: Erken çıkış / ek gece konaklama"
+              placeholder={
+                postingType === "KONAKLAMA"
+                  ? "Örn: Erken çıkış / ek gece konaklama"
+                  : "Örn: Çiçek, transfer, ütü..."
+              }
               className="w-full px-2.5 py-2 rounded-md border border-emerald-300 bg-white text-xs"
             />
           </div>
@@ -409,7 +477,11 @@ export default function MinibarPosModule({
               disabled={isPostingAccomm || !activeTargetRes}
               className="w-full py-2 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
             >
-              {isPostingAccomm ? "İşleniyor..." : "Üst Folyoya İşle"}
+              {isPostingAccomm
+                ? "İşleniyor..."
+                : postingType === "KONAKLAMA"
+                  ? "Üst Folyoya İşle"
+                  : "Alt Folyoya İşle"}
             </button>
           </div>
         </form>

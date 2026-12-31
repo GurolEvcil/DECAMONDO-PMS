@@ -662,76 +662,7 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                     )}
                 </div>
 
-                {/* Erken Çıkış / Manuel Konaklama POST artık MİNİBAR & POS modülünden yapılır */}
-
-                {!isCheckedOutCardMode && activeRackGuest && activeRackGuest.checkOut <= systemToday && (() => {
-                  const roomLockedRates = getEffectiveCheckInRatesForRes(activeRackGuest);
-                  const eurRate = roomLockedRates.EUR || 37.5;
-                  const validEntries = Object.entries(activeRackGuest.dailyRatesEUR || {})
-                    .filter(([d]) => extractDailyRateDateISO(d) <= systemToday);
-                  const totalAccommTl = Math.round(
-                    validEntries.reduce((acc, [, v]) => acc + (Number(v) || 0), 0) * eurRate
-                  );
-                  const activeExtraPosts = (activeRackGuest.extraCharges || [])
-                    .filter((e) => !e.isPayment && !e.voided)
-                    .reduce((s, e) => s + (Number(e.amount) || 0), 0);
-                  const totalUpperPaid =
-                    (activeRackGuest.checkInPayment?.tlAmount || 0) +
-                    (activeRackGuest.upperPayments || []).reduce(
-                      (s, p) => s + (Number(p.tlAmount) || 0),
-                      0
-                    );
-                  const totalLowerPaid = (activeRackGuest.extraCharges || [])
-                    .filter((e) => e.isPayment && !e.voided)
-                    .reduce((s, e) => s + Math.abs(Number(e.amount) || 0), 0);
-                  const netRoomBal = Math.max(
-                    0,
-                    Number((totalAccommTl + activeExtraPosts - (totalUpperPaid + totalLowerPaid)).toFixed(2))
-                  );
-                  const sameDayBlocked = isSameDayCheckOutBlocked(activeRackGuest, systemToday);
-                  return (
-                    <div className="p-2.5 rounded-md bg-emerald-50 border border-emerald-300 flex flex-col gap-2">
-                      <div className="flex items-center justify-between gap-2 font-extrabold text-emerald-950">
-                        <span className="inline-flex items-center gap-1.5">
-                          <LogOut className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                          <span>
-                            {isDayUseAccommodation(activeRackGuest.accommodationType)
-                              ? "DAY USE CHECK-OUT"
-                              : "BUGÜN ÇIKIŞ (DUE OUT)"}
-                          </span>
-                        </span>
-                        <span className="font-mono text-[11px]">
-                          Bakiye: {netRoomBal.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={netRoomBal > 0}
-                        onClick={() => {
-                          if (hasRackUnsavedChanges) {
-                            setBannerMsg({
-                              type: "error",
-                              text: "Önce Oda Operasyon Kartındaki değişiklikleri KAYDET butonuna basarak kaydedin.",
-                            });
-                            return;
-                          }
-                          void handleCheckOut(activeRackGuest, 0);
-                        }}
-                        className={`w-full px-3 py-1.5 rounded font-extrabold text-xs tracking-wide ${
-                          netRoomBal > 0
-                            ? "bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300"
-                            : sameDayBlocked
-                              ? "bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300 cursor-pointer"
-                              : "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-                        }`}
-                      >
-                        {netRoomBal > 0
-                          ? `CHECK-OUT İÇİN BAKİYE SIFIRLANMALI (${netRoomBal.toLocaleString("tr-TR")} TL)`
-                          : "CHECK-OUT YAP"}
-                      </button>
-                    </div>
-                  );
-                })()}
+                {/* Check-Out işlemleri DUE OUTS modülünden, manuel harcama/konaklama girişleri POSTING modülünden yapılır */}
 
                 {/* 3 Departman Talep Notu (Yalnızca aktif konaklayan / INHOUSE odalar için) */}
                 {!activeRackGuest ? (
