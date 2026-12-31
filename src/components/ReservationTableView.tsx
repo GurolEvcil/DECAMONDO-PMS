@@ -279,9 +279,15 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
               </div>
             )}
 
-            {/* Veri Tablosu */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+            {/* Veri Tablosu — DUE_OUTS ve ARRIVALS için yatay kaydırmasız tam sığan dinamik yerleşim */}
+            <div className={activeModule === "DUE_OUTS" || activeModule === "ARRIVALS" ? "w-full overflow-x-hidden" : "overflow-x-auto"}>
+              <table
+                className={
+                  activeModule === "DUE_OUTS" || activeModule === "ARRIVALS"
+                    ? "w-full table-auto text-left border-collapse text-[11px] [&_th]:!px-1.5 [&_td]:!px-1.5 [&_th]:!whitespace-normal [&_td]:!whitespace-normal [&_td]:break-words"
+                    : "w-full text-left border-collapse text-xs"
+                }
+              >
                 <thead>
                   <tr className="bg-slate-100 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[11px]">
                     {activeModule === "DUE_OUTS" && (
