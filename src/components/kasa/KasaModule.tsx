@@ -167,13 +167,32 @@ export default function KasaModule({
     return subscribeCashMovementsByShift(activeDailyShift.shift_id, setMyShiftMovements);
   }, [activeDailyShift?.shift_id]);
 
-  const eurRate = fxRates.find((r) => r.currency_code === "EUR")?.cb_rate;
-  const usdRate = fxRates.find((r) => r.currency_code === "USD")?.cb_rate;
+  const effectiveFxRates = useMemo(() => {
+    const map = new Map<KasaCurrency, typeof fxRates[number]>();
+    for (const r of fxRates) map.set(r.currency_code, r);
+    (["EUR", "USD", "GBP"] as KasaCurrency[]).forEach((cur) => {
+      const liveRate = Number(exchangeRates?.[cur] || 0);
+      if (liveRate > 0) {
+        const existing = map.get(cur);
+        map.set(cur, {
+          ...(existing || {
+            id: `${systemToday}_${cur}`,
+            business_date: systemToday,
+            currency_code: cur,
+            source: "PMS_LIVE",
+            updated_at: new Date().toISOString(),
+          }),
+          buy_rate: liveRate,
+          sell_rate: liveRate,
+          cb_rate: liveRate,
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [fxRates, exchangeRates, systemToday]);
 
-  const tabs: Array<{ id: KasaTabId; label: string; icon: React.ReactNode }> = [
-    { id: "FRONT_DESK", label: "Günlük Kasa", icon: <Wallet className="w-3.5 h-3.5" /> },
-    { id: "REPORTS", label: "Raporlar & Denetim", icon: <FileBarChart2 className="w-3.5 h-3.5" /> },
-  ];
+  const eurRate = effectiveFxRates.find((r) => r.currency_code === "EUR")?.cb_rate;
+  const usdRate = effectiveFxRates.find((r) => r.currency_code === "USD")?.cb_rate;
 
   if (!currentUserUid) {
     return (
@@ -202,32 +221,11 @@ export default function KasaModule({
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/35">
                 End of Day&apos;e Kadar Açık
               </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-600">
-                {KASA_ROLE_CAPABILITIES[kasaRole].label}
-              </span>
             </div>
             <div className="text-[11px] text-slate-400 mt-0.5 font-mono">
-              Kur Kilidi: EUR {eurRate ? formatRate(eurRate) : "—"} · USD {usdRate ? formatRate(usdRate) : "—"} · Açılış Kasası: 20.000 TL
+              Güncel Kur: EUR {eurRate ? formatRate(eurRate) : "—"} · USD {usdRate ? formatRate(usdRate) : "—"} · Açılış Kasası: 20.000 TL
             </div>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                activeTab === t.id
-                  ? "bg-[#F3E083] text-slate-950 border border-[#cfb444]"
-                  : "bg-slate-800/80 text-slate-200 border border-slate-700 hover:bg-slate-700"
-              }`}
-            >
-              {t.icon}
-              <span>{t.label}</span>
-            </button>
-          ))}
         </div>
       </div>
 
@@ -252,36 +250,20 @@ export default function KasaModule({
         </div>
       )}
 
-      {/* Aktif Sekme */}
-      {activeTab === "FRONT_DESK" && (
-        <KasaFrontDeskTab
-          businessDate={systemToday}
-          actor={actor}
-          myOpenShift={activeDailyShift}
-          shifts={shifts}
-          folios={folios}
-          reservations={reservations}
-          todayEntries={todayEntries}
-          myShiftMovements={myShiftMovements}
-          fxRates={fxRates}
-          deptCodes={deptCodes}
-          onNotify={onNotify}
-        />
-      )}
-
-      {activeTab === "REPORTS" && (
-        <KasaReportsTab
-          businessDate={systemToday}
-          businessDateDoc={businessDateDoc}
-          role={kasaRole}
-          shifts={shifts}
-          reconciliations={reconciliations}
-          todayEntries={todayEntries}
-          fxMovements={myShiftMovements}
-          auditLogs={auditLogs}
-          pendingInvoiceFolios={folios.filter((f) => Boolean(f.pendingInvoice))}
-        />
-      )}
+      {/* Tek Sade Günlük Kasa Ekranı */}
+      <KasaFrontDeskTab
+        businessDate={systemToday}
+        actor={actor}
+        myOpenShift={activeDailyShift}
+        shifts={shifts}
+        folios={folios}
+        reservations={reservations}
+        todayEntries={todayEntries}
+        myShiftMovements={myShiftMovements}
+        fxRates={effectiveFxRates}
+        deptCodes={deptCodes}
+        onNotify={onNotify}
+      />
     </div>
   );
 }

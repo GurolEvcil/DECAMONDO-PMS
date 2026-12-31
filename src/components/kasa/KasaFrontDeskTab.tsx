@@ -333,7 +333,58 @@ export default function KasaFrontDeskTab({
         fxRates,
         actor,
       });
-      onNotify("success", `Nakit tahsilat (${formatAmount(num, inCur)}) kasaya giriş olarak işlendi.`);
+
+      // Eğer bir INHOUSE oda için nakit tahsilat alındıysa Oda Operasyon Kartına da (reservations/{resId}) anında senkronize et
+      if (folioId.startsWith("FOL_RES_")) {
+        const resId = folioId.slice("FOL_RES_".length);
+        const rate =
+          inCur === "TRY"
+            ? 1
+            : fxRates.find((r) => r.currency_code === inCur)?.cb_rate || 1;
+        const amountTry = Math.round(Math.abs(num) * rate * 100) / 100;
+        try {
+          const { doc: fsDoc, getDoc: fsGetDoc, updateDoc: fsUpdateDoc } = await import("firebase/firestore");
+          const { db } = await import("../../firebase");
+          const resRef = fsDoc(db, "reservations", resId);
+          const resSnap = await fsGetDoc(resRef);
+          if (resSnap.exists()) {
+            const rData = resSnap.data() as Record<string, unknown>;
+            const prevPaid = Number(rData.paidAmount) || 0;
+            const totalAmt = Number(rData.totalAmount) || 0;
+            const nextPaid = Math.round((prevPaid + amountTry) * 100) / 100;
+            const nextStatus =
+              totalAmt > 0 && nextPaid >= totalAmt - 0.01
+                ? "ODENDI"
+                : nextPaid > 0
+                  ? "KISMI_ODENDI"
+                  : "ODENMEDI";
+            const prevUpper = Array.isArray(rData.upperPayments) ? rData.upperPayments : [];
+            const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            await fsUpdateDoc(resRef, {
+              paidAmount: nextPaid,
+              paymentStatus: nextStatus,
+              upperPayments: [
+                ...prevUpper,
+                {
+                  id: `kasa_cashin_${Date.now()}`,
+                  amountTL: amountTry,
+                  currency: inCur,
+                  originalAmount: Math.abs(num),
+                  method: "NAKIT",
+                  note: inDesc.trim() || "Kasa Nakit Tahsilatı",
+                  date: businessDate,
+                  time: nowStr,
+                  createdBy: actor.name || "Kasa",
+                },
+              ],
+            });
+          }
+        } catch (syncErr) {
+          console.warn("Nakit tahsilat oda kartı senkronizasyonu atlandı:", syncErr);
+        }
+      }
+
+      onNotify("success", `Nakit tahsilat (${formatAmount(num, inCur)}) kasaya ve oda folyosuna işlendi.`);
       setInAmount("");
       setInDesc("");
     } catch (err) {
