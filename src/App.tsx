@@ -1534,7 +1534,7 @@ React.useEffect(() => {
                         ARRIVALS: { label: "ARRIVALS", icon: <LogIn className="w-3.5 h-3.5" />, count: moduleCounts.arrivalsPending },
                         INHOUSE_RACK: { label: "INHOUSE / RACK", icon: <Grid className="w-3.5 h-3.5" />, count: moduleCounts.inhouseActive },
                         DUE_OUTS: { label: "DUE OUTS", icon: <LogOut className="w-3.5 h-3.5" />, count: moduleCounts.dueOutsPending },
-                        CHECKED_OUT: { label: "CHECKED OUT", icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />, count: reservations.filter((r) => r.lifecycle === "CHECKED_OUT").length },
+                        CHECKED_OUT: { label: "CHECKED OUT", icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />, count: reservations.filter((r) => r.lifecycle === "CHECKED_OUT" && (r.checkedOutBusinessDate || r.checkOut) === systemToday).length },
                         ROOM_CHANGE: { label: "ODA & TAKVİM", icon: <CalendarDays className="w-3.5 h-3.5 text-sky-400" /> },
                         END_OF_DAY: { label: "END OF DAY", icon: <Moon className="w-3.5 h-3.5" /> },
                         SETTINGS: { label: "AYARLAR (SETTINGS)", icon: <UserCog className="w-3.5 h-3.5 text-amber-300" /> },
