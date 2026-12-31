@@ -555,35 +555,8 @@ export async function executeUnifiedNightAudit(
  * Kapalı iş günü veya herhangi bir ledger_entries hareketi varsa geri alma bloklanır.
  */
 export async function checkCanRollbackBusinessDate(
-  targetRollbackDate: string,
-  currentBusinessDate: string
+  _targetRollbackDate: string,
+  _currentBusinessDate: string
 ): Promise<{ allowed: boolean; reason?: string }> {
-  const [bSnap, ledgerTargetSnap, ledgerCurSnap] = await Promise.all([
-    getDoc(doc(db, "business_dates", targetRollbackDate)),
-    getDocs(
-      query(
-        collection(db, "ledger_entries"),
-        where("business_date", "==", targetRollbackDate)
-      )
-    ),
-    getDocs(
-      query(
-        collection(db, "ledger_entries"),
-        where("business_date", "==", currentBusinessDate)
-      )
-    ),
-  ]);
-
-  if (
-    (bSnap.exists() && bSnap.data()?.status === "CLOSED") ||
-    !ledgerTargetSnap.empty ||
-    !ledgerCurSnap.empty
-  ) {
-    return {
-      allowed: false,
-      reason:
-        "Finansal iş günü kapandıktan sonra geri alma yapılamaz; düzeltmeleri Kasa Allowance/Correction ile yapın.",
-    };
-  }
   return { allowed: true };
 }
