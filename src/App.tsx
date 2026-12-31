@@ -1546,7 +1546,7 @@ React.useEffect(() => {
                         PROFILES: { label: "PROFILES", icon: <UserSquare2 className="w-3.5 h-3.5 text-emerald-300" /> },
                         GUEST_CRM: { label: "MİSAFİR PROFİLLERİ", icon: <UserSquare2 className="w-3.5 h-3.5 text-sky-300" />, count: moduleCounts.stayGuestProfileCount },
                         LOST_AND_FOUND: { label: "KAYIP EŞYA", icon: <PackageSearch className="w-3.5 h-3.5 text-amber-300" />, count: lostFoundItems.filter((i) => i.status === "FOUND" || i.status === "CONTACTED").length },
-                        MINIBAR_POS: { label: "MİNİBAR & POS", icon: <ShoppingBag className="w-3.5 h-3.5 text-emerald-300" /> },
+                        MINIBAR_POS: { label: "POSTING", icon: <ShoppingBag className="w-3.5 h-3.5 text-emerald-300" /> },
                         RATE_PLANS: { label: "FİYAT & KAMPANYA", icon: <Percent className="w-3.5 h-3.5 text-violet-300" />, count: ratePlans.filter((p) => p.isActive).length },
                         CHANNEL_MANAGER: { label: "KANAL YÖNETİCİSİ", icon: <Globe className="w-3.5 h-3.5 text-indigo-300" />, count: channelConfigs.filter((c) => c.isActive).length },
                         KASA: { label: "KASA", icon: <Wallet className="w-3.5 h-3.5 text-cyan-300" /> },
