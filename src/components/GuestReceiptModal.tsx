@@ -371,8 +371,8 @@ export default function GuestReceiptModal({
   const extraPayments = activeScopedCharges.filter((c) => c.isPayment);
 
   const reportEurRate =
-    Number(exchangeRates?.EUR) > 0
-      ? Number(exchangeRates.EUR)
+    Number(defaultEurRate) > 0
+      ? Number(defaultEurRate)
       : Number(reservation.checkInRates?.EUR) > 0
         ? Number(reservation.checkInRates!.EUR)
         : 36.5;

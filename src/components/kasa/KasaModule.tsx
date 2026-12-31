@@ -1,8 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  FileBarChart2,
-  FolderKanban,
-  Moon,
   Wallet,
   X,
 } from "lucide-react";
@@ -36,12 +33,29 @@ import {
   type KasaActor,
 } from "../../services/kasaService";
 import KasaFrontDeskTab from "./KasaFrontDeskTab";
-import type { SimplePmsReservation } from "./KasaFolioTab";
-import type { NightAuditReservationRef } from "./KasaNightAuditTab";
-import KasaReportsTab from "./KasaReportsTab";
-import { formatRate } from "./kasaReportExport";
 
-type KasaTabId = "FRONT_DESK" | "REPORTS";
+export interface SimplePmsReservation {
+  id: string;
+  resCode: string;
+  roomNumber?: string | null;
+  firstName: string;
+  lastName: string;
+  lifecycle: string;
+  companyName?: string;
+}
+
+export interface NightAuditReservationRef {
+  id: string;
+  resCode: string;
+  roomNumber?: string | null;
+  firstName: string;
+  lastName: string;
+  lifecycle: string;
+  checkIn: string;
+  checkOut: string;
+  dailyRatesEUR?: Record<string, string | number>;
+  postedNights?: string[];
+}
 
 export interface KasaModuleProps {
   systemToday: string;
