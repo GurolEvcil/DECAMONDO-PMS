@@ -4,15 +4,13 @@ import { auth } from "../../firebase";
 import type { Reservation } from "../../App";
 import {
   KASA_CURRENCIES,
-  DEFAULT_KASA_DEPARTMENT_CODES,
   type KasaCurrency,
   type KasaFxRate,
   type KasaRole,
 } from "../../types/kasa";
 import {
   ensureDailyKasaShift,
-  ensureGuestFolioForReservation,
-  postPaidOutAtomic,
+  postPaidOutToRoom,
   type KasaActor,
 } from "../../services/kasaService";
 
@@ -20,7 +18,7 @@ function resolveKasaRole(rawRole: string): KasaRole {
   const up = (rawRole || "").toUpperCase();
   if (up === "ADMIN" || up === "ADMIN_GM") return "ADMIN_GM";
   if (up === "MANAGER" || up === "SUPERVISOR") return "SUPERVISOR";
-  if (up === "ACCOUNTING") return "ACCOUNTING";
+  if (up === "ACCOUNTING") return "SUPERVISOR";
   if (up === "NIGHT_AUDITOR") return "NIGHT_AUDITOR";
   return "RECEPTIONIST";
 }
@@ -40,6 +38,14 @@ interface RoomPaidOutModalProps {
   businessDate: string;
   exchangeRates: Record<string, any>;
   currentUserRole: string;
+  onPostedExtraCharge?: (charge: {
+    id: string;
+    date: string;
+    serviceNote: string;
+    amount: number;
+    folioBucket?: "GUEST" | "COMPANY";
+    splitId?: string;
+  }) => void;
   onSuccess?: (message: string) => void;
 }
 
@@ -51,6 +57,7 @@ export default function RoomPaidOutModal({
   businessDate,
   exchangeRates,
   currentUserRole,
+  onPostedExtraCharge,
   onSuccess,
 }: RoomPaidOutModalProps) {
   const [poCur, setPoCur] = useState<KasaCurrency>("TRY");
@@ -70,6 +77,7 @@ export default function RoomPaidOutModal({
         currency_code: code,
         buy_rate: rate,
         sell_rate: rate,
+        cb_rate: rate,
         source: "MANUAL",
         updated_at: nowIso,
         updated_by: "system",
@@ -119,31 +127,29 @@ export default function RoomPaidOutModal({
         defaultTryFloat: 20000,
       });
 
-      const folio = await ensureGuestFolioForReservation({
-        reservationId: reservation.id,
-        resCode: reservation.resCode,
-        roomNumber,
-        guestName: guestFullName || reservation.resCode,
-        accommodationType: reservation.accommodationType,
-        channelName: reservation.channelName,
-      });
-
-      await postPaidOutAtomic({
+      const entry = await postPaidOutToRoom({
         businessDate,
-        folioId: folio.folio_id,
-        windowNo: 2,
+        reservationId: reservation.id,
+        roomNumber,
         shiftId: shift.shift_id,
-        positiveAmount: amountNum,
+        amount: amountNum,
         currency: poCur,
         docNo: poDocNo.trim() || `PO-${Date.now().toString().slice(-6)}`,
         description: poDesc.trim(),
         fxRates,
-        deptCodes: [...DEFAULT_KASA_DEPARTMENT_CODES],
         actor,
-        approvedBy: actor.uid,
       });
 
-      const msg = `Paid-Out (${formatMoney(amountNum, poCur)}) kasadan düşüldü ve Oda ${roomNumber} folyosuna işlendi.`;
+      onPostedExtraCharge?.({
+        id: `kasa_${entry.entry_id}`,
+        date: businessDate,
+        serviceNote: `[PAID-OUT] ${entry.description}`,
+        amount: entry.base_amount,
+        folioBucket: "GUEST",
+        splitId: "MAIN",
+      });
+
+      const msg = `Paid-Out (${formatMoney(amountNum, poCur)}) kasadan düşüldü ve Oda ${roomNumber} Alt Folyosuna işlendi.`;
       setSuccessMsg(msg);
       setPoAmount("");
       setPoDesc("");

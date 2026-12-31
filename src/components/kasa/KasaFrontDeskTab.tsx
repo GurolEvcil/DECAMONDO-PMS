@@ -29,6 +29,7 @@ import {
   postFxExchangeAtomic,
   postLedgerEntryAtomic,
   postPaidOutAtomic,
+  postPaidOutToRoom,
   type KasaActor,
 } from "../../services/kasaService";
 import { formatAmount, formatRate } from "./kasaReportExport";
@@ -227,22 +228,38 @@ export default function KasaFrontDeskTab({
     setBusy(true);
     try {
       const shiftId = await ensureActiveShiftId();
-      const folioId = await resolveChoiceFolioId(poTargetKey);
-      await postPaidOutAtomic({
-        businessDate,
-        folioId,
-        windowNo: 2,
-        shiftId,
-        positiveAmount: Number(poAmount),
-        currency: poCur,
-        docNo: poDocNo.trim() || `PO-${Date.now().toString().slice(-6)}`,
-        description: poDesc.trim(),
-        fxRates,
-        deptCodes,
-        actor,
-        approvedBy: actor.uid,
-      });
-      onNotify("success", `Paid-Out (${formatAmount(Number(poAmount), poCur)}) kasadan düşüldü ve odaya işlendi.`);
+      const foundChoice = roomChoices.find((c) => c.key === poTargetKey);
+      if (foundChoice?.reservation) {
+        await postPaidOutToRoom({
+          businessDate,
+          reservationId: foundChoice.reservation.id,
+          roomNumber: foundChoice.reservation.roomNumber || "",
+          shiftId,
+          amount: Number(poAmount),
+          currency: poCur,
+          docNo: poDocNo.trim() || `PO-${Date.now().toString().slice(-6)}`,
+          description: poDesc.trim(),
+          fxRates,
+          actor,
+        });
+      } else {
+        const folioId = await resolveChoiceFolioId(poTargetKey);
+        await postPaidOutAtomic({
+          businessDate,
+          folioId,
+          windowNo: 2,
+          shiftId,
+          positiveAmount: Number(poAmount),
+          currency: poCur,
+          docNo: poDocNo.trim() || `PO-${Date.now().toString().slice(-6)}`,
+          description: poDesc.trim(),
+          fxRates,
+          deptCodes,
+          actor,
+          approvedBy: actor.uid,
+        });
+      }
+      onNotify("success", `Paid-Out (${formatAmount(Number(poAmount), poCur)}) kasadan düşüldü ve odanın Alt Folyosuna işlendi.`);
       setPoAmount("");
       setPoDesc("");
       setPoDocNo("");
