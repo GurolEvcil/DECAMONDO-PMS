@@ -67,10 +67,10 @@ export default function MinibarPosModule({
   const [cart, setCart] = useState<Record<string, number>>({});
   const [isPosting, setIsPosting] = useState(false);
 
-  // Hızlı POSTING (Konaklama -> Üst Folyo; Minibar/Laundry/Airport Transfer/Paid-Out -> Alt Folyo)
-  const [postingType, setPostingType] = useState<
-    "KONAKLAMA" | "MİNİBAR" | "LAUNDRY" | "AIRPORT_TRANSFER" | "PAID_OUT" | "FB_DIGER"
-  >("KONAKLAMA");
+  // 4 Hedef Folyo Seçimi (Oda seçilince hemen altında görünür)
+  const [targetFolio, setTargetFolio] = useState<
+    "UPPER_GUEST" | "UPPER_SPLIT" | "LOWER_GUEST" | "LOWER_SPLIT"
+  >("LOWER_GUEST");
   const [accommAmount, setAccommAmount] = useState("");
   const [accommCurrency, setAccommCurrency] = useState<"EUR" | "USD" | "TRY">("EUR");
   const [accommNote, setAccommNote] = useState("");
@@ -173,16 +173,141 @@ export default function MinibarPosModule({
     });
   };
 
+  const postToSelectedFolio = async (params: {
+    tlAmount: number;
+    eurEquivalent: number;
+    noteText: string;
+  }) => {
+    if (!activeTargetRes) return;
+    const resRef = doc(db, "reservations", activeTargetRes.id);
+    const snap = await getDoc(resRef);
+    if (!snap.exists()) throw new Error("Rezervasyon kaydı bulunamadı.");
+    const rData = snap.data() as Record<string, unknown>;
+    const prevTotal = Number(rData.totalAmount) || 0;
+    const prevPaid = Number(rData.paidAmount) || 0;
+    const nextTotal = Math.round((prevTotal + params.tlAmount) * 100) / 100;
+    const nextPaymentStatus =
+      nextTotal > 0 && prevPaid >= nextTotal - 0.01
+        ? "ODENDI"
+        : prevPaid > 0
+          ? "KISMI_ODENDI"
+          : "ODENMEDI";
+    const baseDay = systemToday || activeTargetRes.checkIn || new Date().toISOString().slice(0, 10);
+    const nowTime = new Date().toLocaleTimeString("tr-TR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+
+    if (targetFolio === "UPPER_GUEST" || targetFolio === "UPPER_SPLIT") {
+      const prevDaily =
+        rData.dailyRatesEUR && typeof rData.dailyRatesEUR === "object"
+          ? { ...(rData.dailyRatesEUR as Record<string, number>) }
+          : {};
+      const newKey = `${baseDay}#pos_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+      prevDaily[newKey] = params.eurEquivalent;
+      const prevPosted = Array.isArray(rData.postedNights) ? (rData.postedNights as string[]) : [];
+      const nextPosted = prevPosted.includes(baseDay) ? prevPosted : [...prevPosted, baseDay];
+
+      const updates: Record<string, unknown> = {
+        dailyRatesEUR: prevDaily,
+        postedNights: nextPosted,
+        totalAmount: nextTotal,
+        paymentStatus: nextPaymentStatus,
+      };
+
+      if (targetFolio === "UPPER_SPLIT") {
+        const splitId = "SPLIT_COMPANY_UPPER";
+        const prevUpperFolios = Array.isArray(rData.upperExtraFolios)
+          ? (rData.upperExtraFolios as Array<Record<string, unknown>>)
+          : [];
+        const hasSplit = prevUpperFolios.some((f) => f.id === splitId);
+        if (!hasSplit) {
+          updates.upperExtraFolios = [
+            ...prevUpperFolios,
+            { id: splitId, label: "Şirket / Kişi Folyosu", type: "COMPANY" },
+          ];
+        }
+        const prevSplits =
+          rData.upperNightSplits && typeof rData.upperNightSplits === "object"
+            ? { ...(rData.upperNightSplits as Record<string, string>) }
+            : {};
+        prevSplits[newKey] = splitId;
+        updates.upperNightSplits = prevSplits;
+      }
+
+      await updateDoc(resRef, updates);
+      return;
+    }
+
+    // ALT FOLYO (LOWER_GUEST veya LOWER_SPLIT)
+    const splitOwner = targetFolio === "LOWER_SPLIT" ? "SPLIT_COMPANY_LOWER" : "MAIN";
+    const prevExtras = Array.isArray(rData.extraCharges) ? rData.extraCharges : [];
+    const updates: Record<string, unknown> = {
+      extraCharges: [
+        ...prevExtras,
+        {
+          id: `POST-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          serviceNote: params.noteText.toLocaleUpperCase("tr-TR"),
+          amount: params.tlAmount,
+          postedAt: `${baseDay} ${nowTime}`,
+          postedBy: "POSTING",
+          folioBucket: targetFolio === "LOWER_SPLIT" ? "COMPANY" : "GUEST",
+          splitOwner,
+        },
+      ],
+      totalAmount: nextTotal,
+      paymentStatus: nextPaymentStatus,
+    };
+
+    if (targetFolio === "LOWER_SPLIT") {
+      const prevLowerFolios = Array.isArray(rData.lowerExtraFolios)
+        ? (rData.lowerExtraFolios as Array<Record<string, unknown>>)
+        : [];
+      const hasSplit = prevLowerFolios.some((f) => f.id === splitOwner);
+      if (!hasSplit) {
+        updates.lowerExtraFolios = [
+          ...prevLowerFolios,
+          { id: splitOwner, label: "Şirket / Kişi Folyosu", type: "COMPANY" },
+        ];
+      }
+    }
+
+    await updateDoc(resRef, updates);
+  };
+
   const handleSubmitOrder = async () => {
     if (!activeTargetRes || cartLines.length === 0 || isPosting) return;
     setIsPosting(true);
+    setAccommFeedback(null);
     try {
-      await onPostOrderToRoom({
-        reservation: activeTargetRes,
-        items: cartLines,
-        folioBucket,
-      });
+      if (targetFolio === "LOWER_GUEST") {
+        await onPostOrderToRoom({
+          reservation: activeTargetRes,
+          items: cartLines,
+          folioBucket: "GUEST",
+        });
+      } else {
+        for (const line of cartLines) {
+          const eurTotal = Math.round(getCatalogItemEurPrice(line.catalogItem) * line.qty * 100) / 100;
+          const tlTotal = Math.round(eurTotal * activeEurRate * 100) / 100;
+          await postToSelectedFolio({
+            tlAmount: tlTotal,
+            eurEquivalent: eurTotal,
+            noteText: `${line.catalogItem.category}: ${line.catalogItem.name} x${line.qty} (${eurTotal.toFixed(2)} €)`,
+          });
+        }
+      }
       setCart({});
+      setAccommFeedback({
+        type: "ok",
+        text: `Oda ${activeTargetRes.roomNumber} seçili folyosuna sepet başarıyla POST edildi.`,
+      });
+    } catch (err) {
+      setAccommFeedback({
+        type: "err",
+        text: err instanceof Error ? err.message : "POST işlemi başarısız oldu.",
+      });
     } finally {
       setIsPosting(false);
     }
@@ -260,271 +385,6 @@ export default function MinibarPosModule({
           <Plus className="w-4 h-4" />
           <span>Yeni Katalog Ürünü Ekle</span>
         </button>
-      </div>
-
-      {/* HIZLI POSTING PANELİ (KONAKLAMA -> ÜST FOLYO · DİĞERLERİ -> ALT FOLYO) */}
-      <div className="bg-emerald-50/80 rounded-[var(--pms-radius)] border border-emerald-300 p-4 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <BedDouble className="w-4 h-4 text-emerald-700" />
-            <span className="text-xs font-extrabold text-emerald-950 uppercase tracking-wide">
-              POSTING İŞLEMİ ({postingType === "KONAKLAMA" ? "ÜST FOLYO" : "ALT FOLYO"})
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: "KONAKLAMA", label: "Konaklama (Üst Folyo)" },
-                { id: "MİNİBAR", label: "Minibar" },
-                { id: "LAUNDRY", label: "Laundry" },
-                { id: "AIRPORT_TRANSFER", label: "Airport Transfer" },
-                { id: "PAID_OUT", label: "Paid-Out" },
-                { id: "FB_DIGER", label: "F&B / Diğer" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPostingType(opt.id)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold border cursor-pointer transition ${
-                  postingType === opt.id
-                    ? "bg-emerald-700 text-white border-emerald-700 shadow-xs"
-                    : "bg-white text-emerald-950 border-emerald-300 hover:bg-emerald-100"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setAccommFeedback(null);
-            if (!activeTargetRes) {
-              setAccommFeedback({ type: "err", text: "Lütfen önce konaklayan (INHOUSE) bir oda seçin." });
-              return;
-            }
-            const num = Number(accommAmount);
-            if (!Number.isFinite(num) || num <= 0) {
-              setAccommFeedback({ type: "err", text: "Lütfen 0'dan büyük geçerli bir tutar girin." });
-              return;
-            }
-            setIsPostingAccomm(true);
-            try {
-              const eurRate = activeEurRate > 0 ? activeEurRate : Number(exchangeRates?.EUR) || 38.5;
-              const usdRate =
-                Number(activeTargetRes.checkInRates?.USD) > 0
-                  ? Number(activeTargetRes.checkInRates?.USD)
-                  : Number(exchangeRates?.USD) || 35.5;
-              const tlAmount =
-                accommCurrency === "TRY"
-                  ? Math.round(num * 100) / 100
-                  : accommCurrency === "USD"
-                    ? Math.round(num * usdRate * 100) / 100
-                    : Math.round(num * eurRate * 100) / 100;
-              const eurEquivalent = Math.round((tlAmount / eurRate) * 100) / 100;
-
-              const resRef = doc(db, "reservations", activeTargetRes.id);
-              const snap = await getDoc(resRef);
-              if (!snap.exists()) {
-                throw new Error("Rezervasyon kaydı bulunamadı.");
-              }
-              const rData = snap.data() as Record<string, unknown>;
-              const prevTotal = Number(rData.totalAmount) || 0;
-              const prevPaid = Number(rData.paidAmount) || 0;
-              const nextTotal = Math.round((prevTotal + tlAmount) * 100) / 100;
-              const nextPaymentStatus =
-                nextTotal > 0 && prevPaid >= nextTotal - 0.01
-                  ? "ODENDI"
-                  : prevPaid > 0
-                    ? "KISMI_ODENDI"
-                    : "ODENMEDI";
-
-              const baseDay = systemToday || activeTargetRes.checkIn || new Date().toISOString().slice(0, 10);
-
-              if (postingType === "KONAKLAMA") {
-                const prevDaily = (rData.dailyRatesEUR && typeof rData.dailyRatesEUR === "object"
-                  ? { ...(rData.dailyRatesEUR as Record<string, number>) }
-                  : {}) as Record<string, number>;
-                const newKey = `${baseDay}#pos_${Date.now()}`;
-                prevDaily[newKey] = eurEquivalent;
-                const prevPosted = Array.isArray(rData.postedNights) ? (rData.postedNights as string[]) : [];
-                const nextPosted = prevPosted.includes(baseDay) ? prevPosted : [...prevPosted, baseDay];
-
-                await updateDoc(resRef, {
-                  dailyRatesEUR: prevDaily,
-                  postedNights: nextPosted,
-                  totalAmount: nextTotal,
-                  paymentStatus: nextPaymentStatus,
-                });
-              } else {
-                const typeLabelMap: Record<string, string> = {
-                  "MİNİBAR": "MİNİBAR",
-                  LAUNDRY: "LAUNDRY",
-                  AIRPORT_TRANSFER: "AIRPORT TRANSFER",
-                  PAID_OUT: "PAID-OUT",
-                  FB_DIGER: "F&B / DİĞER",
-                };
-                const label = typeLabelMap[postingType] || postingType;
-                const curSym = accommCurrency === "EUR" ? "€" : accommCurrency === "USD" ? "$" : "TL";
-                const noteText = accommNote.trim()
-                  ? `${label}: ${accommNote.trim()} (${num.toLocaleString("tr-TR")} ${curSym})`
-                  : `${label} (${num.toLocaleString("tr-TR")} ${curSym})`;
-                const prevExtras = Array.isArray(rData.extraCharges) ? rData.extraCharges : [];
-                const nowTime = new Date().toLocaleTimeString("tr-TR", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  second: "2-digit",
-                });
-                await updateDoc(resRef, {
-                  extraCharges: [
-                    ...prevExtras,
-                    {
-                      id: `POST-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                      serviceNote: noteText.toLocaleUpperCase("tr-TR"),
-                      amount: tlAmount,
-                      postedAt: `${baseDay} ${nowTime}`,
-                      postedBy: "POSTING",
-                      splitOwner: "MAIN",
-                    },
-                  ],
-                  totalAmount: nextTotal,
-                  paymentStatus: nextPaymentStatus,
-                });
-              }
-
-              setAccommFeedback({
-                type: "ok",
-                text: `Oda ${activeTargetRes.roomNumber} ${
-                  postingType === "KONAKLAMA" ? "Üst Folyosuna" : "Alt Folyosuna"
-                } ${num.toLocaleString("tr-TR")} ${accommCurrency} (${tlAmount.toLocaleString("tr-TR")} TL) işlendi.`,
-              });
-              setAccommAmount("");
-              setAccommNote("");
-            } catch (err) {
-              setAccommFeedback({
-                type: "err",
-                text: err instanceof Error ? err.message : "POSTING işlemi başarısız oldu.",
-              });
-            } finally {
-              setIsPostingAccomm(false);
-            }
-          }}
-          className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
-        >
-          <div className="md:col-span-3">
-            <label className="block text-[11px] font-bold text-emerald-950 mb-1">Hedef Oda (INHOUSE)</label>
-            <select
-              value={activeTargetRes?.id || ""}
-              onChange={(e) => setSelectedResId(e.target.value)}
-              className="w-full px-2.5 py-2 rounded-md border border-emerald-300 bg-white text-xs font-bold text-slate-800"
-            >
-              {inhouseReservations.length === 0 ? (
-                <option value="">Konaklayan oda yok</option>
-              ) : (
-                inhouseReservations.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    Oda {r.roomNumber} — {r.firstName} {r.lastName}
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-[11px] font-bold text-emerald-950 mb-1">Döviz</label>
-            <select
-              value={accommCurrency}
-              onChange={(e) => setAccommCurrency(e.target.value as "EUR" | "USD" | "TRY")}
-              className="w-full px-2.5 py-2 rounded-md border border-emerald-300 bg-white text-xs font-extrabold text-slate-900"
-            >
-              <option value="EUR">Euro (€)</option>
-              <option value="USD">Dolar ($)</option>
-              <option value="TRY">TL (₺)</option>
-            </select>
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-[11px] font-bold text-emerald-950 mb-1">Tutar *</label>
-            <input
-              type="number"
-              required
-              min={0.01}
-              step="0.01"
-              value={accommAmount}
-              onChange={(e) => setAccommAmount(e.target.value)}
-              placeholder="Örn: 120"
-              className="w-full px-2.5 py-2 rounded-md border border-emerald-300 bg-white text-xs font-mono font-bold"
-            />
-          </div>
-          <div className="md:col-span-3">
-            <label className="block text-[11px] font-bold text-emerald-950 mb-1">Açıklama (Opsiyonel)</label>
-            <input
-              type="text"
-              value={accommNote}
-              onChange={(e) => setAccommNote(e.target.value)}
-              placeholder={
-                postingType === "KONAKLAMA"
-                  ? "Örn: Erken çıkış / ek gece konaklama"
-                  : "Örn: Çiçek, transfer, ütü..."
-              }
-              className="w-full px-2.5 py-2 rounded-md border border-emerald-300 bg-white text-xs"
-            />
-          </div>
-          <div className="md:col-span-2">
-            <button
-              type="submit"
-              disabled={isPostingAccomm || !activeTargetRes}
-              className="w-full py-2 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
-            >
-              {isPostingAccomm
-                ? "İşleniyor..."
-                : postingType === "KONAKLAMA"
-                  ? "Üst Folyoya İşle"
-                  : "Alt Folyoya İşle"}
-            </button>
-          </div>
-        </form>
-
-        {accommFeedback && (
-          <div
-            className={`px-3 py-2 rounded-md text-xs font-bold border ${
-              accommFeedback.type === "ok"
-                ? "bg-emerald-100 border-emerald-300 text-emerald-950"
-                : "bg-rose-50 border-rose-300 text-rose-900"
-            }`}
-          >
-            {accommFeedback.text}
-          </div>
-        )}
-      </div>
-
-      {/* Özet POS İstatistikleri */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
-          <div className="text-[11px] font-bold text-slate-500">Aktif Katalog Ürünü</div>
-          <div className="text-xl font-extrabold text-slate-900 font-mono tabular-nums mt-0.5">
-            {catalog.filter((c) => c.isActive).length}
-          </div>
-        </div>
-        <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
-          <div className="text-[11px] font-bold text-slate-500">Düşük Stok (&le; 5)</div>
-          <div className="text-xl font-extrabold text-amber-700 font-mono tabular-nums mt-0.5">
-            {catalog.filter((c) => c.isActive && c.stockQty <= 5).length}
-          </div>
-        </div>
-        <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
-          <div className="text-[11px] font-bold text-slate-500">Toplam POS Hareketi</div>
-          <div className="text-xl font-extrabold text-indigo-700 font-mono tabular-nums mt-0.5">
-            {itemRevenueSummary.totalPostsCount}
-          </div>
-        </div>
-        <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
-          <div className="text-[11px] font-bold text-slate-500">Toplam Ekstra POS Geliri</div>
-          <div className="text-xl font-extrabold text-emerald-700 font-mono tabular-nums mt-0.5">
-            {itemRevenueSummary.totalPosTl.toLocaleString("tr-TR")} TL
-          </div>
-        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -689,33 +549,168 @@ export default function MinibarPosModule({
             </select>
           </div>
 
-          <div className="flex flex-col gap-1 text-xs">
-            <label className="font-bold text-slate-700">Fatura Yönlendirmesi (Split Folio)</label>
-            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-md">
-              <button
-                type="button"
-                onClick={() => setFolioBucket("GUEST")}
-                className={`py-1.5 rounded text-xs font-bold cursor-pointer ${
-                  folioBucket === "GUEST"
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-600"
-                }`}
-              >
-                Misafir Folyosu
-              </button>
-              <button
-                type="button"
-                onClick={() => setFolioBucket("COMPANY")}
-                className={`py-1.5 rounded text-xs font-bold cursor-pointer ${
-                  folioBucket === "COMPANY"
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-600"
-                }`}
-              >
-                Şirket / Acenta
-              </button>
+          <div className="flex flex-col gap-1.5 text-xs">
+            <label className="font-bold text-slate-700">Hedef Folyo Seçimi (4 Seçenek)</label>
+            <div className="flex flex-col gap-1.5">
+              {(
+                [
+                  {
+                    id: "UPPER_GUEST",
+                    title: "1. ÜST FOLYO — Misafir Oda Folyosu",
+                    sub: "Ana konaklama / oda folyosuna işlenir",
+                    activeClass: "bg-emerald-700 text-white border-emerald-700",
+                  },
+                  {
+                    id: "UPPER_SPLIT",
+                    title: "2. ÜST FOLYO — Şirket / Kişi Folyosu",
+                    sub: "Otomatik Üst Folyo Böl ile ek folyo açar",
+                    activeClass: "bg-emerald-700 text-white border-emerald-700",
+                  },
+                  {
+                    id: "LOWER_GUEST",
+                    title: "3. ALT FOLYO — Misafir Oda Folyosu",
+                    sub: "Ana ekstra / harcama folyosuna işlenir",
+                    activeClass: "bg-indigo-700 text-white border-indigo-700",
+                  },
+                  {
+                    id: "LOWER_SPLIT",
+                    title: "4. ALT FOLYO — Şirket / Kişi Folyosu",
+                    sub: "Otomatik Alt Folyo Böl ile ek folyo açar",
+                    activeClass: "bg-indigo-700 text-white border-indigo-700",
+                  },
+                ] as const
+              ).map((opt) => {
+                const isSelected = targetFolio === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTargetFolio(opt.id)}
+                    className={`w-full text-left px-2.5 py-2 rounded-md border transition cursor-pointer ${
+                      isSelected
+                        ? `${opt.activeClass} shadow-xs`
+                        : "bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    <div className="text-[11px] font-extrabold leading-tight">{opt.title}</div>
+                    <div className={`text-[10px] mt-0.5 ${isSelected ? "text-white/85" : "text-slate-500"}`}>
+                      {opt.sub}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
+
+          {/* Seçili Folyoya Manuel Tutar POST (Konaklama, Paid-Out, Transfer vb.) */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setAccommFeedback(null);
+              if (!activeTargetRes) {
+                setAccommFeedback({ type: "err", text: "Önce INHOUSE bir oda seçin." });
+                return;
+              }
+              const num = Number(accommAmount);
+              if (!Number.isFinite(num) || num <= 0) {
+                setAccommFeedback({ type: "err", text: "0'dan büyük tutar girin." });
+                return;
+              }
+              setIsPostingAccomm(true);
+              try {
+                const eurRate = activeEurRate > 0 ? activeEurRate : Number(exchangeRates?.EUR) || 38.5;
+                const usdRate =
+                  Number(activeTargetRes.checkInRates?.USD) > 0
+                    ? Number(activeTargetRes.checkInRates?.USD)
+                    : Number(exchangeRates?.USD) || 35.5;
+                const tlAmount =
+                  accommCurrency === "TRY"
+                    ? Math.round(num * 100) / 100
+                    : accommCurrency === "USD"
+                      ? Math.round(num * usdRate * 100) / 100
+                      : Math.round(num * eurRate * 100) / 100;
+                const eurEquivalent = Math.round((tlAmount / eurRate) * 100) / 100;
+                const curSym = accommCurrency === "EUR" ? "€" : accommCurrency === "USD" ? "$" : "TL";
+                const defaultLabel =
+                  targetFolio === "UPPER_GUEST" || targetFolio === "UPPER_SPLIT"
+                    ? "KONAKLAMA"
+                    : "MANUEL POST";
+                const noteText = accommNote.trim()
+                  ? `${accommNote.trim()} (${num.toLocaleString("tr-TR")} ${curSym})`
+                  : `${defaultLabel} (${num.toLocaleString("tr-TR")} ${curSym})`;
+
+                await postToSelectedFolio({
+                  tlAmount,
+                  eurEquivalent,
+                  noteText,
+                });
+                setAccommFeedback({
+                  type: "ok",
+                  text: `Oda ${activeTargetRes.roomNumber} seçili folyosuna ${num.toLocaleString("tr-TR")} ${accommCurrency} (${tlAmount.toLocaleString("tr-TR")} TL) işlendi.`,
+                });
+                setAccommAmount("");
+                setAccommNote("");
+              } catch (err) {
+                setAccommFeedback({
+                  type: "err",
+                  text: err instanceof Error ? err.message : "POST işlemi başarısız.",
+                });
+              } finally {
+                setIsPostingAccomm(false);
+              }
+            }}
+            className="border-t border-slate-200 pt-2.5 flex flex-col gap-2"
+          >
+            <div className="text-[11px] font-extrabold text-slate-700">
+              Manuel Tutar POST (Konaklama / Özel Harcama)
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              <select
+                value={accommCurrency}
+                onChange={(e) => setAccommCurrency(e.target.value as "EUR" | "USD" | "TRY")}
+                className="px-2 py-1.5 rounded border border-slate-300 bg-white text-xs font-bold"
+              >
+                <option value="EUR">Euro (€)</option>
+                <option value="USD">Dolar ($)</option>
+                <option value="TRY">TL (₺)</option>
+              </select>
+              <input
+                type="number"
+                min={0.01}
+                step="0.01"
+                value={accommAmount}
+                onChange={(e) => setAccommAmount(e.target.value)}
+                placeholder="Tutar..."
+                className="col-span-2 px-2 py-1.5 rounded border border-slate-300 bg-white text-xs font-mono font-bold"
+              />
+            </div>
+            <input
+              type="text"
+              value={accommNote}
+              onChange={(e) => setAccommNote(e.target.value)}
+              placeholder="Açıklama (Konaklama, Transfer, Paid-Out...)"
+              className="w-full px-2 py-1.5 rounded border border-slate-300 bg-white text-xs"
+            />
+            <button
+              type="submit"
+              disabled={isPostingAccomm || !activeTargetRes}
+              className="w-full py-1.5 px-3 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+            >
+              {isPostingAccomm ? "İşleniyor..." : "Seçili Folyoya Manuel İşle"}
+            </button>
+          </form>
+
+          {accommFeedback && (
+            <div
+              className={`px-2.5 py-2 rounded text-[11px] font-bold border ${
+                accommFeedback.type === "ok"
+                  ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+                  : "bg-rose-50 border-rose-300 text-rose-900"
+              }`}
+            >
+              {accommFeedback.text}
+            </div>
+          )}
 
           <div className="border-t border-slate-200 pt-2 flex flex-col gap-2">
             {cartLines.length === 0 ? (
@@ -808,6 +803,34 @@ export default function MinibarPosModule({
               ))}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Özet POS İstatistikleri (Sayfanın En Altı) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
+          <div className="text-[11px] font-bold text-slate-500">Aktif Katalog Ürünü</div>
+          <div className="text-xl font-extrabold text-slate-900 font-mono tabular-nums mt-0.5">
+            {catalog.filter((c) => c.isActive).length}
+          </div>
+        </div>
+        <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
+          <div className="text-[11px] font-bold text-slate-500">Düşük Stok (&le; 5)</div>
+          <div className="text-xl font-extrabold text-amber-700 font-mono tabular-nums mt-0.5">
+            {catalog.filter((c) => c.isActive && c.stockQty <= 5).length}
+          </div>
+        </div>
+        <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
+          <div className="text-[11px] font-bold text-slate-500">Toplam POS Hareketi</div>
+          <div className="text-xl font-extrabold text-indigo-700 font-mono tabular-nums mt-0.5">
+            {itemRevenueSummary.totalPostsCount}
+          </div>
+        </div>
+        <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
+          <div className="text-[11px] font-bold text-slate-500">Toplam Ekstra POS Geliri</div>
+          <div className="text-xl font-extrabold text-emerald-700 font-mono tabular-nums mt-0.5">
+            {itemRevenueSummary.totalPosTl.toLocaleString("tr-TR")} TL
+          </div>
         </div>
       </div>
 
