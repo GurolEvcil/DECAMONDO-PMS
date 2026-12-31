@@ -12,6 +12,7 @@ import {
 import CrossDeptAlertOverlay from "../CrossDeptAlertOverlay";
 import { normalizeDepartment } from "../../utils/departmentRole";
 import { isRoomBlockedForSale } from "../../utils/triDeptOps";
+import { registerFcmTokenForDept } from "../../services/fcmPushService";
 
 interface MobileFieldAppProps {
   staffName: string;
@@ -135,11 +136,24 @@ export default function MobileFieldApp({
     };
   }, []);
 
+  // İzin zaten verilmişse arka plan FCM Push token'ını otomatik kaydet
+  useEffect(() => {
+    void registerFcmTokenForDept({ role: staffRole, staffName });
+  }, [staffRole, staffName]);
+
   const handleToggleSoundAndNotifications = () => {
     setSoundEnabled((v) => !v);
     try {
-      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
-        void Notification.requestPermission();
+      if (typeof window !== "undefined" && "Notification" in window) {
+        if (Notification.permission === "default") {
+          void Notification.requestPermission().then((perm) => {
+            if (perm === "granted") {
+              void registerFcmTokenForDept({ role: staffRole, staffName });
+            }
+          });
+        } else if (Notification.permission === "granted") {
+          void registerFcmTokenForDept({ role: staffRole, staffName });
+        }
       }
     } catch {
       // Sessizce yoksay

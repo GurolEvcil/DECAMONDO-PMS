@@ -316,3 +316,94 @@ exports.aiAssistant = onRequest({ cors: true }, async (req, res) => {
     });
   }
 });
+
+// Merkezi Bildirim Havuzu (notification_pool) -> Arka Plan / Kilit Ekranı FCM Push
+exports.sendFcmOnNotificationPoolCreate = onDocumentCreated(
+  { document: "notification_pool/{poolId}", region: "europe-west1" },
+  async (event) => {
+    const snap = event.data;
+    if (!snap) return;
+    const data = snap.data() || {};
+    const targetDepts = Array.isArray(data.targetDepts) ? data.targetDepts : [];
+    if (targetDepts.length === 0) return;
+
+    const tokenSnap = await db
+      .collection("fcm_tokens")
+      .where("active", "==", true)
+      .where("dept", "in", targetDepts.slice(0, 10))
+      .get();
+
+    if (tokenSnap.empty) return;
+
+    const tokens = [];
+    const docRefs = [];
+    tokenSnap.forEach((d) => {
+      const t = String((d.data() || {}).token || "").trim();
+      if (t) {
+        tokens.push(t);
+        docRefs.push(d.ref);
+      }
+    });
+    if (tokens.length === 0) return;
+
+    const title = String(data.title || "DECAMONDO-PMS Bildirimi");
+    const body = String(data.body || "Yeni departman bildirimi geldi.");
+    const dedupKey = String(data.dedupKey || event.params.poolId || "");
+
+    const resp = await getMessaging(adminApp).sendEachForMulticast({
+      tokens,
+      notification: { title, body },
+      data: {
+        title,
+        body,
+        dedupKey,
+        roomNumber: String(data.roomNumber || ""),
+        eventType: String(data.eventType || ""),
+        url: "/",
+      },
+      android: {
+        priority: "high",
+        notification: {
+          sound: "default",
+          channelId: "decamondo_alerts",
+        },
+      },
+      webpush: {
+        headers: {
+          Urgency: "high",
+          TTL: "300",
+        },
+        notification: {
+          title,
+          body,
+          icon: "/icon-192.png",
+          badge: "/icon-192.png",
+          renotify: true,
+          silent: false,
+          requireInteraction: true,
+          vibrate: [250, 100, 250, 100, 300],
+        },
+      },
+    });
+
+    // Geçersiz/süresi dolmuş tokenları pasife çek
+    const cleanup = [];
+    resp.responses.forEach((r, idx) => {
+      if (!r.success && r.error) {
+        const code = r.error.code || "";
+        if (
+          code === "messaging/registration-token-not-registered" ||
+          code === "messaging/invalid-registration-token"
+        ) {
+          cleanup.push(
+            docRefs[idx].set({ active: false, deactivatedAt: FieldValue.serverTimestamp() }, { merge: true })
+          );
+        }
+      }
+    });
+    if (cleanup.length > 0) {
+      await Promise.all(cleanup);
+    }
+  }
+);
+
