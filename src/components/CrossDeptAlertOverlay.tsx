@@ -123,13 +123,39 @@ export function unlockMobileAlertAudio(): void {
 function showBrowserNotification(title: string, body: string) {
   try {
     if (
-      typeof window !== "undefined" &&
-      "Notification" in window &&
-      Notification.permission === "granted" &&
-      document.hidden
+      typeof window === "undefined" ||
+      !("Notification" in window) ||
+      Notification.permission !== "granted"
     ) {
-      new Notification(title, { body });
+      return;
     }
+
+    const options: NotificationOptions & {
+      renotify?: boolean;
+      vibrate?: number[];
+    } = {
+      body,
+      tag: `decamondo-alert-${Date.now()}`,
+      renotify: true,
+      silent: false,
+      requireInteraction: true,
+      vibrate: [250, 100, 250, 100, 300],
+    };
+
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.ready
+        .then((reg) => reg.showNotification(title, options))
+        .catch(() => {
+          try {
+            new Notification(title, { body, silent: false });
+          } catch {
+            // Sessizce yoksay
+          }
+        });
+      return;
+    }
+
+    new Notification(title, { body, silent: false });
   } catch {
     // Sessizce yoksay
   }
