@@ -671,118 +671,105 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                                       {payStyle.label}{effBal.hasLegacySyncMismatch ? " · Kasa Senkron Farkı" : ""}
                                     </span>
                                   </div>
-                                  {extraList.length > 0 && (
-                                    <div className="mt-1.5 pt-1.5 border-t border-indigo-200/80 bg-indigo-50/80 border border-indigo-200 rounded px-2 py-1 text-left">
-                                      <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold text-indigo-900">
-                                        <span className="inline-flex items-center gap-1">
-                                          <Receipt className="w-2.5 h-2.5 text-indigo-600" />
-                                          <span>POST HİZMETLER</span>
-                                        </span>
-                                        <span className="font-mono tabular-nums">
-                                          +{extraSum.toLocaleString("tr-TR")} TL
-                                        </span>
+                                  {activeModule === "DUE_OUTS" ? (() => {
+                                    const rawLowerBal = (row.extraCharges || []).reduce(
+                                      (acc, item) => acc + (Number(item.amount) || 0),
+                                      0
+                                    );
+                                    const lowerFolioBal = Math.max(0, Math.round(rawLowerBal * 100) / 100);
+                                    const upperFolioBal = Math.max(
+                                      0,
+                                      Math.round((Math.max(0, remaining) - lowerFolioBal) * 100) / 100
+                                    );
+                                    return (
+                                      <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-left">
+                                        <div
+                                          className={`rounded border px-2 py-1.5 ${
+                                            upperFolioBal > 0.01
+                                              ? "bg-rose-50 border-rose-300 text-rose-900"
+                                              : "bg-emerald-50 border-emerald-200 text-emerald-900"
+                                          }`}
+                                        >
+                                          <div className="text-[10px] font-extrabold uppercase tracking-wide">
+                                            ÜST FOLYO
+                                          </div>
+                                          <div className="font-mono text-xs font-black tabular-nums mt-0.5">
+                                            {upperFolioBal > 0.01
+                                              ? `${upperFolioBal.toLocaleString("tr-TR")} TL`
+                                              : "0"}
+                                          </div>
+                                        </div>
+                                        <div
+                                          className={`rounded border px-2 py-1.5 ${
+                                            lowerFolioBal > 0.01
+                                              ? "bg-rose-50 border-rose-300 text-rose-900"
+                                              : "bg-emerald-50 border-emerald-200 text-emerald-900"
+                                          }`}
+                                        >
+                                          <div className="text-[10px] font-extrabold uppercase tracking-wide">
+                                            ALT FOLYO
+                                          </div>
+                                          <div className="font-mono text-xs font-black tabular-nums mt-0.5">
+                                            {lowerFolioBal > 0.01
+                                              ? `${lowerFolioBal.toLocaleString("tr-TR")} TL`
+                                              : "0"}
+                                          </div>
+                                        </div>
                                       </div>
-                                      <div className="mt-0.5 flex flex-col gap-0.5">
-                                        {extraList.map((item) => (
-                                          <div
-                                            key={item.id}
-                                            className="flex items-center justify-between gap-2 text-[10px] text-indigo-800"
-                                          >
-                                            <span className="truncate max-w-[145px] font-semibold">
-                                              {item.serviceNote}
+                                    );
+                                  })() : (
+                                    <>
+                                      {extraList.length > 0 && (
+                                        <div className="mt-1.5 pt-1.5 border-t border-indigo-200/80 bg-indigo-50/80 border border-indigo-200 rounded px-2 py-1 text-left">
+                                          <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold text-indigo-900">
+                                            <span className="inline-flex items-center gap-1">
+                                              <Receipt className="w-2.5 h-2.5 text-indigo-600" />
+                                              <span>ALT FOLYO</span>
                                             </span>
-                                            <span className="font-mono font-bold tabular-nums shrink-0">
-                                              +{item.amount.toLocaleString("tr-TR")} TL
+                                            <span className="font-mono tabular-nums">
+                                              +{extraSum.toLocaleString("tr-TR")} TL
                                             </span>
                                           </div>
-                                        ))}
-                                      </div>
-                                      {remaining > 0 && (
-                                        <div className="mt-1 pt-1 border-t border-indigo-200 flex items-center justify-between gap-2 text-[10px] font-extrabold text-rose-800">
-                                          <span>
-                                            Çıkışta Ödenecek
-                                            {baseRoomRemaining > 0
-                                              ? ` (Oda ${baseRoomRemaining.toLocaleString("tr-TR")} + POST ${extraSum.toLocaleString("tr-TR")})`
-                                              : ""}
-                                            :
-                                          </span>
-                                          <span className="font-mono tabular-nums shrink-0">
-                                            {remaining.toLocaleString("tr-TR")} TL
-                                          </span>
+                                          <div className="mt-0.5 flex flex-col gap-0.5">
+                                            {extraList.map((item) => (
+                                              <div
+                                                key={item.id}
+                                                className="flex items-center justify-between gap-2 text-[10px] text-indigo-800"
+                                              >
+                                                <span className="truncate max-w-[145px] font-semibold">
+                                                  {item.serviceNote}
+                                                </span>
+                                                <span className="font-mono font-bold tabular-nums shrink-0">
+                                                  +{item.amount.toLocaleString("tr-TR")} TL
+                                                </span>
+                                              </div>
+                                            ))}
+                                          </div>
                                         </div>
                                       )}
-                                    </div>
+                                      {effectiveLockedRates && (
+                                        <div
+                                          className="mt-1.5 bg-emerald-50/80 border border-emerald-200 rounded px-2 py-1 text-left"
+                                          title="Check-In tarihinde sabitlenen oda kuru"
+                                        >
+                                          <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold text-emerald-900">
+                                            <span className="inline-flex items-center gap-1">
+                                              <Lock className="w-2.5 h-2.5 text-emerald-700" />
+                                              <span>
+                                                Giriş Kuru ({formatTrDate(effectiveLockedRates.lockedDate)})
+                                              </span>
+                                            </span>
+                                          </div>
+                                          <div className="mt-0.5 font-mono text-[10px] text-emerald-800 tabular-nums">
+                                            EUR {effectiveLockedRates.EUR.toFixed(4)} · USD{" "}
+                                            {effectiveLockedRates.USD.toFixed(4)} · GBP{" "}
+                                            {effectiveLockedRates.GBP.toFixed(4)}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </>
                                   )}
-                                  {row.checkInPayment && (
-                                    <div
-                                      className="mt-1.5 bg-teal-50/90 border border-teal-200 rounded px-2 py-1 text-left"
-                                      title="INHOUSE Rack kartından girilen ve Check-In günü kurundan kilitlenen ödeme"
-                                    >
-                                      <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold text-teal-950">
-                                        <span className="inline-flex items-center gap-1">
-                                          <CheckCircle2 className="w-2.5 h-2.5 text-teal-700" />
-                                          <span>
-                                            Check-In Ödeme ({formatTrDate(row.checkInPayment.lockedDate)})
-                                          </span>
-                                        </span>
-                                        <span className="text-[9px] px-1 rounded bg-teal-100 text-teal-900">
-                                          KUR KİLİTLİ
-                                        </span>
-                                      </div>
-                                      <div className="mt-0.5 font-mono text-[10px] font-bold text-teal-900 tabular-nums">
-                                        {formatForeignCurrencyValue(
-                                          row.checkInPayment.amount,
-                                          row.checkInPayment.currency
-                                        )}{" "}
-                                        ={" "}
-                                        {row.checkInPayment.tlAmount.toLocaleString("tr-TR", {
-                                          minimumFractionDigits: 2,
-                                          maximumFractionDigits: 2,
-                                        })}{" "}
-                                        TL
-                                      </div>
-                                      <div className="text-[9px] font-mono text-teal-800 tabular-nums">
-                                        1 {PAYMENT_CURRENCY_LABELS[row.checkInPayment.currency]} ={" "}
-                                        {row.checkInPayment.lockedRate.toFixed(4)} TL
-                                      </div>
-                                    </div>
-                                  )}
-                                  {effectiveLockedRates ? (
-                                    <div
-                                      className="mt-1.5 bg-emerald-50/80 border border-emerald-200 rounded px-2 py-1 text-left"
-                                      title="Check-In tarihinde sabitlenen oda kuru (Check-Out sırasında kur farkı oluşmaz)"
-                                    >
-                                      <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold text-emerald-900">
-                                        <span className="inline-flex items-center gap-1">
-                                          <Lock className="w-2.5 h-2.5 text-emerald-700" />
-                                          <span>
-                                            Giriş Kuru ({formatTrDate(effectiveLockedRates.lockedDate)})
-                                          </span>
-                                        </span>
-                                        <span className="text-[9px] px-1 rounded bg-emerald-100 text-emerald-800">
-                                          KUR FARKI YOK
-                                        </span>
-                                      </div>
-                                      <div className="mt-0.5 font-mono text-[10px] text-emerald-800 tabular-nums">
-                                        EUR {effectiveLockedRates.EUR.toFixed(4)} · USD{" "}
-                                        {effectiveLockedRates.USD.toFixed(4)} · GBP{" "}
-                                        {effectiveLockedRates.GBP.toFixed(4)}
-                                      </div>
-                                      {remaining > 0 && (
-                                        <div className="mt-0.5 font-mono text-[10px] font-bold text-slate-800 tabular-nums">
-                                          Kalan: {(remaining / effectiveLockedRates.EUR).toFixed(2)} € ·{" "}
-                                          {(remaining / effectiveLockedRates.USD).toFixed(2)} $ ·{" "}
-                                          {(remaining / effectiveLockedRates.GBP).toFixed(2)} £
-                                        </div>
-                                      )}
-                                      {rateDiffersFromToday && (
-                                        <div className="mt-0.5 text-[9px] font-semibold text-emerald-700">
-                                          Güncel kur ({exchangeRates.EUR.toFixed(4)} /{" "}
-                                          {exchangeRates.USD.toFixed(4)}) yerine Check-In kuru sabitlendi.
-                                        </div>
-                                      )}
-                                    </div>
-                                  ) : (
+                                  {activeModule !== "DUE_OUTS" && !effectiveLockedRates && (
                                     <div
                                       className="mt-1.5 bg-sky-50/70 border border-sky-200 rounded px-2 py-1 text-left"
                                       title="Aktif TCMB kuru üzerinden dinamik döviz karşılığı (Check-In anında sabitlenir)"
