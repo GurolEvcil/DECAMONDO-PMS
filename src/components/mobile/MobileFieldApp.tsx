@@ -1,6 +1,6 @@
 import { pushToNotificationPool } from "../../services/notificationPoolService";
 import React, { useEffect, useState } from "react";
-import { collection, onSnapshot, doc, updateDoc, query, where } from "firebase/firestore";
+import { collection, onSnapshot, doc, getDoc, setDoc, updateDoc, serverTimestamp, query, where } from "firebase/firestore";
 import { LogOut, Plus, CheckCircle2 } from "lucide-react";
 import { db } from "../../firebase";
 import MobileRoomsScreen from "./MobileRoomsScreen";
@@ -112,10 +112,49 @@ export default function MobileFieldApp({
 
   const resolveTicket = async (colName: "tickets" | "hk_tickets", t: SimpleTicket) => {
     try {
+      const nowIso = new Date().toISOString();
       await updateDoc(doc(db, colName, t.id), {
         status: "RESOLVED",
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
       });
+
+      // TALEPLER modülü (room_requests/{roomNumber}) içinde çözülen notu kapat ve listeden düşür
+      if (t.roomNumber) {
+        const reqRef = doc(db, "room_requests", String(t.roomNumber));
+        const reqSnap = await getDoc(reqRef);
+        if (reqSnap.exists()) {
+          const data = reqSnap.data() as Record<string, unknown>;
+          const field = colName === "tickets" ? "teknikNotes" : "hkNotes";
+          const flagField = colName === "tickets" ? "teknik" : "hk";
+          const notes = Array.isArray(data[field]) ? (data[field] as Array<Record<string, unknown>>) : [];
+          let changed = false;
+          const nextNotes = notes.map((n) => {
+            const matches =
+              n.id === t.id ||
+              n.ticketId === t.id ||
+              (t.ticketCode && n.ticketCode === t.ticketCode) ||
+              (t.description && typeof n.text === "string" && n.text.includes(t.description));
+            if (matches && !n.solved) {
+              changed = true;
+              return { ...n, solved: true, solvedAt: nowIso, solvedBy: staffName };
+            }
+            return n;
+          });
+          if (changed) {
+            const hasRemainingOpen = nextNotes.some((n) => !n.solved);
+            await setDoc(
+              reqRef,
+              {
+                [field]: nextNotes,
+                [flagField]: hasRemainingOpen,
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
+          }
+        }
+      }
+
       await pushToNotificationPool({
         dedupKey: `resolve_${t.id}`,
         eventType: "TICKET_STATUS_CHANGED",
@@ -138,7 +177,9 @@ export default function MobileFieldApp({
   const blockedCount = rooms.filter((r) => isRoomBlockedForSale(r.physicalStatus)).length;
   const openTechCount = techTickets.filter((t) => t.status !== "RESOLVED" && t.status !== "CLOSED").length;
   const openHkCount = hkTickets.filter((t) => t.status !== "RESOLVED" && t.status !== "CLOSED").length;
-  const activeList = tab === "TECH" ? techTickets : hkTickets;
+  const activeList = (tab === "TECH" ? techTickets : hkTickets).filter(
+    (t) => t.status !== "RESOLVED" && t.status !== "CLOSED"
+  );
   const activeTicketRoomNumbers = new Set<string>([
     ...techTickets.filter((t) => t.status !== "RESOLVED" && t.status !== "CLOSED" && t.roomNumber).map((t) => String(t.roomNumber)),
     ...hkTickets.filter((t) => t.status !== "RESOLVED" && t.status !== "CLOSED" && t.roomNumber).map((t) => String(t.roomNumber)),

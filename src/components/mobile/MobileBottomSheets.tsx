@@ -1,6 +1,6 @@
 import { pushToNotificationPool } from "../../services/notificationPoolService";
 import React, { useState } from "react";
-import { doc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { X, CheckCircle2, Wrench, Sparkles } from "lucide-react";
 import { db } from "../../firebase";
 import { getOtherTwoDepartments, type TriDepartment } from "../../utils/triDeptOps";
@@ -307,6 +307,47 @@ export function MobileCrossTicketSheet({
               markRoomDirtyOnOpen: true,
             };
       await setDoc(doc(db, colName, id), fullPayload);
+
+      // TALEPLER modülü (room_requests/{roomNumber}) ile canlı senkronizasyon
+      const reqRef = doc(db, "room_requests", roomNumber);
+      const reqSnap = await getDoc(reqRef);
+      const existingReq = reqSnap.exists() ? (reqSnap.data() as Record<string, unknown>) : {};
+      const newNoteEntry = {
+        id,
+        text: `${code} · ${desc}`,
+        solved: false,
+        createdAt: nowIso,
+        createdBy: actorName,
+        ticketId: id,
+        ticketCode: code,
+      };
+      if (targetType === "TECH") {
+        const prevNotes = Array.isArray(existingReq.teknikNotes) ? existingReq.teknikNotes : [];
+        await setDoc(
+          reqRef,
+          {
+            roomNumber,
+            teknik: true,
+            teknikCreatedAt: (existingReq.teknikCreatedAt as string) || nowIso,
+            teknikNotes: [...prevNotes, newNoteEntry],
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } else {
+        const prevNotes = Array.isArray(existingReq.hkNotes) ? existingReq.hkNotes : [];
+        await setDoc(
+          reqRef,
+          {
+            roomNumber,
+            hk: true,
+            hkCreatedAt: (existingReq.hkCreatedAt as string) || nowIso,
+            hkNotes: [...prevNotes, newNoteEntry],
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
 
       await updateDoc(doc(db, "rooms", roomNumber), {
         physicalStatus: closeToSales ? "OUT_OF_ORDER" : "CLOSED_TO_SALES",
