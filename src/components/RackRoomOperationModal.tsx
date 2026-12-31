@@ -662,25 +662,7 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                     )}
                 </div>
 
-                {/* Erken Çıkış / Aynı Gün veya Çıkış Günü Check-Out */}
-                {!isCheckedOutCardMode && activeRackGuest && activeRackGuest.checkOut > systemToday && (() => {
-                  const earlyPreview = computeEarlyCheckOutPreview(activeRackGuest);
-                  return (
-                    <div className="p-2.5 rounded-md bg-amber-50 border border-amber-300 flex flex-col gap-2">
-                      <div className="flex items-center gap-1.5 font-extrabold text-amber-950">
-                        <LogOut className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                        <span>ERKEN ÇIKIŞ (EARLY CHECK-OUT)</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openEarlyCheckOutModal(activeRackGuest)}
-                        className="w-full px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-600 text-amber-950 font-extrabold text-xs tracking-wide cursor-pointer"
-                      >
-                        ERKEN ÇIKIŞ İŞLEMİ ({earlyPreview.unusedNights} Gece)
-                      </button>
-                    </div>
-                  );
-                })()}
+                {/* Erken Çıkış / Manuel Konaklama POST artık MİNİBAR & POS modülünden yapılır */}
 
                 {!isCheckedOutCardMode && activeRackGuest && activeRackGuest.checkOut <= systemToday && (() => {
                   const roomLockedRates = getEffectiveCheckInRatesForRes(activeRackGuest);

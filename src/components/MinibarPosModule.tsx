@@ -9,7 +9,10 @@ import {
   Trash2,
   X,
   Package,
+  BedDouble,
 } from "lucide-react";
+import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { db } from "../firebase";
 import type { Reservation } from "../App";
 import type { PosCatalogCategory, PosCatalogItem } from "../types/pms";
 import { getCatalogItemEurPrice } from "../types/pms";
@@ -40,6 +43,7 @@ export default function MinibarPosModule({
   catalog,
   reservations,
   exchangeRates,
+  systemToday,
   onPostOrderToRoom,
   onSaveCatalogItem,
   onDeleteCatalogItem,
@@ -62,6 +66,13 @@ export default function MinibarPosModule({
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [isPosting, setIsPosting] = useState(false);
+
+  // Manuel Konaklama POST (Her zaman ÜST FOLYO'ya işlenir)
+  const [accommAmount, setAccommAmount] = useState("");
+  const [accommCurrency, setAccommCurrency] = useState<"EUR" | "USD" | "TRY">("EUR");
+  const [accommNote, setAccommNote] = useState("");
+  const [isPostingAccomm, setIsPostingAccomm] = useState(false);
+  const [accommFeedback, setAccommFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Catalog Editor Modal
   const [editorOpen, setEditorOpen] = useState(false);
@@ -246,6 +257,174 @@ export default function MinibarPosModule({
           <Plus className="w-4 h-4" />
           <span>Yeni Ürün / Hizmet Ekle</span>
         </button>
+      </div>
+
+      {/* KONAKLAMA MANUEL POST (HER ZAMAN ÜST FOLYO'YA İŞLENİR) */}
+      <div className="bg-emerald-50/80 rounded-[var(--pms-radius)] border border-emerald-300 p-4 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BedDouble className="w-4 h-4 text-emerald-700" />
+            <span className="text-xs font-extrabold text-emerald-950 uppercase tracking-wide">
+              Konaklama Ücreti Manuel POST (Üst Folyo)
+            </span>
+          </div>
+          <span className="text-[11px] font-bold text-emerald-800">
+            Girilen konaklama tutarı her zaman seçili odanın Üst Folyosuna işlenir.
+          </span>
+        </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setAccommFeedback(null);
+            if (!activeTargetRes) {
+              setAccommFeedback({ type: "err", text: "Lütfen önce konaklayan (INHOUSE) bir oda seçin." });
+              return;
+            }
+            const num = Number(accommAmount);
+            if (!Number.isFinite(num) || num <= 0) {
+              setAccommFeedback({ type: "err", text: "Lütfen 0'dan büyük geçerli bir konaklama tutarı girin." });
+              return;
+            }
+            setIsPostingAccomm(true);
+            try {
+              const eurRate = activeEurRate > 0 ? activeEurRate : Number(exchangeRates?.EUR) || 38.5;
+              const usdRate =
+                Number(activeTargetRes.checkInRates?.USD) > 0
+                  ? Number(activeTargetRes.checkInRates?.USD)
+                  : Number(exchangeRates?.USD) || 35.5;
+              const tlAmount =
+                accommCurrency === "TRY"
+                  ? Math.round(num * 100) / 100
+                  : accommCurrency === "USD"
+                    ? Math.round(num * usdRate * 100) / 100
+                    : Math.round(num * eurRate * 100) / 100;
+              const eurEquivalent = Math.round((tlAmount / eurRate) * 100) / 100;
+
+              const resRef = doc(db, "reservations", activeTargetRes.id);
+              const snap = await getDoc(resRef);
+              if (!snap.exists()) {
+                throw new Error("Rezervasyon kaydı bulunamadı.");
+              }
+              const rData = snap.data() as Record<string, unknown>;
+              const prevDaily = (rData.dailyRatesEUR && typeof rData.dailyRatesEUR === "object"
+                ? { ...(rData.dailyRatesEUR as Record<string, number>) }
+                : {}) as Record<string, number>;
+              const baseDay = systemToday || activeTargetRes.checkIn || new Date().toISOString().slice(0, 10);
+              const newKey = `${baseDay}#pos_${Date.now()}`;
+              prevDaily[newKey] = eurEquivalent;
+
+              const prevPosted = Array.isArray(rData.postedNights) ? (rData.postedNights as string[]) : [];
+              const nextPosted = prevPosted.includes(baseDay) ? prevPosted : [...prevPosted, baseDay];
+              const prevTotal = Number(rData.totalAmount) || 0;
+              const prevPaid = Number(rData.paidAmount) || 0;
+              const nextTotal = Math.round((prevTotal + tlAmount) * 100) / 100;
+              const nextPaymentStatus =
+                nextTotal > 0 && prevPaid >= nextTotal - 0.01
+                  ? "ODENDI"
+                  : prevPaid > 0
+                    ? "KISMI_ODENDI"
+                    : "ODENMEDI";
+
+              await updateDoc(resRef, {
+                dailyRatesEUR: prevDaily,
+                postedNights: nextPosted,
+                totalAmount: nextTotal,
+                paymentStatus: nextPaymentStatus,
+              });
+
+              setAccommFeedback({
+                type: "ok",
+                text: `Oda ${activeTargetRes.roomNumber} Üst Folyosuna ${num.toLocaleString("tr-TR")} ${accommCurrency} (${tlAmount.toLocaleString("tr-TR")} TL) konaklama ücreti işlendi.${accommNote.trim() ? ` (${accommNote.trim()})` : ""}`,
+              });
+              setAccommAmount("");
+              setAccommNote("");
+            } catch (err) {
+              setAccommFeedback({
+                type: "err",
+                text: err instanceof Error ? err.message : "Konaklama POST işlemi başarısız oldu.",
+              });
+            } finally {
+              setIsPostingAccomm(false);
+            }
+          }}
+          className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
+        >
+          <div className="md:col-span-3">
+            <label className="block text-[11px] font-bold text-emerald-950 mb-1">Hedef Oda (INHOUSE)</label>
+            <select
+              value={activeTargetRes?.id || ""}
+              onChange={(e) => setSelectedResId(e.target.value)}
+              className="w-full px-2.5 py-2 rounded-md border border-emerald-300 bg-white text-xs font-bold text-slate-800"
+            >
+              {inhouseReservations.length === 0 ? (
+                <option value="">Konaklayan oda yok</option>
+              ) : (
+                inhouseReservations.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    Oda {r.roomNumber} — {r.firstName} {r.lastName}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-[11px] font-bold text-emerald-950 mb-1">Döviz</label>
+            <select
+              value={accommCurrency}
+              onChange={(e) => setAccommCurrency(e.target.value as "EUR" | "USD" | "TRY")}
+              className="w-full px-2.5 py-2 rounded-md border border-emerald-300 bg-white text-xs font-extrabold text-slate-900"
+            >
+              <option value="EUR">Euro (€)</option>
+              <option value="USD">Dolar ($)</option>
+              <option value="TRY">TL (₺)</option>
+            </select>
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-[11px] font-bold text-emerald-950 mb-1">Konaklama Tutarı *</label>
+            <input
+              type="number"
+              required
+              min={0.01}
+              step="0.01"
+              value={accommAmount}
+              onChange={(e) => setAccommAmount(e.target.value)}
+              placeholder="Örn: 120"
+              className="w-full px-2.5 py-2 rounded-md border border-emerald-300 bg-white text-xs font-mono font-bold"
+            />
+          </div>
+          <div className="md:col-span-3">
+            <label className="block text-[11px] font-bold text-emerald-950 mb-1">Açıklama (Opsiyonel)</label>
+            <input
+              type="text"
+              value={accommNote}
+              onChange={(e) => setAccommNote(e.target.value)}
+              placeholder="Örn: Erken çıkış / ek gece konaklama"
+              className="w-full px-2.5 py-2 rounded-md border border-emerald-300 bg-white text-xs"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <button
+              type="submit"
+              disabled={isPostingAccomm || !activeTargetRes}
+              className="w-full py-2 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+            >
+              {isPostingAccomm ? "İşleniyor..." : "Üst Folyoya İşle"}
+            </button>
+          </div>
+        </form>
+
+        {accommFeedback && (
+          <div
+            className={`px-3 py-2 rounded-md text-xs font-bold border ${
+              accommFeedback.type === "ok"
+                ? "bg-emerald-100 border-emerald-300 text-emerald-950"
+                : "bg-rose-50 border-rose-300 text-rose-900"
+            }`}
+          >
+            {accommFeedback.text}
+          </div>
+        )}
       </div>
 
       {/* Özet POS İstatistikleri */}
