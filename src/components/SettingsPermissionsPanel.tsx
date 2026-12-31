@@ -59,11 +59,17 @@ export default function SettingsPermissionsPanel({ permissions, currentUserRole,
     setSubBusy(true);
     setSubError(null);
     try {
+      const autoChannels: ("TECH" | "HK")[] =
+        subRole === "HOUSEKEEPING"
+          ? ["HK"]
+          : subRole === "TECHNICIAN"
+            ? ["TECH"]
+            : ["TECH", "HK"];
       await upsertPhoneSubscription({
         phone: subPhone,
         name: subName,
         role: subRole,
-        channels: subChannels,
+        channels: autoChannels,
         createdBy: ownerEmail || currentUserRole,
       });
       setSubPhone('');
@@ -110,25 +116,18 @@ export default function SettingsPermissionsPanel({ permissions, currentUserRole,
             <label className='text-[11px] font-bold text-slate-700 block mb-1'>Telefon Numarası *</label>
             <input type='tel' required value={subPhone} onChange={(e) => setSubPhone(e.target.value)} placeholder='0555 123 45 67' className='w-full px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded' />
           </div>
-          <div className='md:col-span-3'>
+          <div className='md:col-span-4'>
             <label className='text-[11px] font-bold text-slate-700 block mb-1'>Personel Adı *</label>
             <input type='text' required value={subName} onChange={(e) => setSubName(e.target.value)} placeholder='Mehmet - Teknik Servis' className='w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded' />
           </div>
-          <div className='md:col-span-2'>
-            <label className='text-[11px] font-bold text-slate-700 block mb-1'>Rol</label>
+          <div className='md:col-span-3'>
+            <label className='text-[11px] font-bold text-slate-700 block mb-1'>Rol (Kanal Otomatik Atanır)</label>
             <select value={subRole} onChange={(e) => setSubRole(e.target.value as TicketSenderRole)} className='w-full px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-300 rounded'>
               <option value='TECHNICIAN'>Teknik Servis</option>
               <option value='HOUSEKEEPING'>Housekeeping</option>
               <option value='RECEPTION'>Resepsiyon</option>
               <option value='MANAGER'>Yönetici</option>
             </select>
-          </div>
-          <div className='md:col-span-2'>
-            <label className='text-[11px] font-bold text-slate-700 block mb-1'>Mesaj Kanalları</label>
-            <div className='flex items-center gap-1.5'>
-              <button type='button' onClick={() => toggleChannel('TECH')} className={`flex-1 py-1.5 px-2 rounded text-[11px] font-bold border cursor-pointer ${subChannels.includes('TECH') ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-white text-slate-600 border-slate-300'}`}>Teknik</button>
-              <button type='button' onClick={() => toggleChannel('HK')} className={`flex-1 py-1.5 px-2 rounded text-[11px] font-bold border cursor-pointer ${subChannels.includes('HK') ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-300'}`}>HK</button>
-            </div>
           </div>
           <div className='md:col-span-2'>
             <button type='submit' disabled={subBusy} className='w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer'>
