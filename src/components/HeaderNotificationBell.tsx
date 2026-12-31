@@ -74,7 +74,7 @@ export default function HeaderNotificationBell({
     setBusyAll(true);
     try {
       await markAllPoolItemsReadForDept(
-        unreadItems.map((i) => i.id),
+        unreadItems,
         viewerDept,
         actorName || viewerDept
       );

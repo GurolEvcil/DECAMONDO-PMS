@@ -69,6 +69,7 @@ import TechMessagingPanel from "./components/TechMessagingPanel";
 import HkMessagingPanel from "./components/HkMessagingPanel";
 import PhoneSubscriberPortal from "./components/PhoneSubscriberPortal";
 import CrossDeptAlertOverlay from "./components/CrossDeptAlertOverlay";
+import HeaderNotificationBell from "./components/HeaderNotificationBell";
 import { syncRoomNoteToTechTicket } from "./services/ticketMessagingService";
 import { syncRoomNoteToHkTicket } from "./services/hkMessagingService";
 import RatePlansModule from "./components/RatePlansModule";
