@@ -1437,9 +1437,9 @@ React.useEffect(() => {
                     item.eventType === "TICKET_MESSAGE_ADDED" ||
                     item.eventType === "TICKET_STATUS_CHANGED"
                   ) {
-                    handleModuleChange("REQUESTS");
+                    handleModuleChange("TALEPLER");
                   } else if (item.eventType === "LOST_AND_FOUND_LOGGED") {
-                    handleModuleChange("HOUSEKEEPING");
+                    handleModuleChange("LOST_AND_FOUND");
                   } else {
                     handleModuleChange("INHOUSE_RACK");
                   }
