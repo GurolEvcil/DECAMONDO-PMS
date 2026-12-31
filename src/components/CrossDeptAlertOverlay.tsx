@@ -201,17 +201,25 @@ export default function CrossDeptAlertOverlay({
   const isSelfTriggered = (t: {
     lastActorUid?: string | null;
     lastActorClientId?: string | null;
+    createdByRole?: string | null;
+    lastMessageSenderRole?: string | null;
   }) => {
     const myClientId = getMessagingClientId();
     if (t.lastActorClientId && t.lastActorClientId === myClientId) return true;
     const currentUid = auth.currentUser?.uid || null;
     if (currentUid && t.lastActorUid && t.lastActorUid === currentUid) return true;
+    const viewerDept = normalizeDepartment(currentUserRole);
+    const senderRole = t.lastMessageSenderRole || t.createdByRole || "";
+    if (senderRole && normalizeDepartment(senderRole) === viewerDept) return true;
     return false;
   };
 
   const recentAlertSigRef = useRef<Map<string, number>>(new Map());
 
   const pushAlert = (item: CrossDeptAlertItem, silent = false) => {
+    // Talebi açan/güncelleyen kendisiyse kendisine hiçbir görsel veya sesli bildirim gösterme
+    if (silent) return;
+
     const now = Date.now();
     // Ortak tekilleştirme: aynı oda + olay türü (veya talep kodu) için 15 sn içinde yalnızca 1 kez uyarı ver
     const baseSig = `${String(item.roomNumber || "-").trim()}|${item.eventType}`;
@@ -227,10 +235,8 @@ export default function CrossDeptAlertOverlay({
     recentAlertSigRef.current.set(baseSig, now);
     recentAlertSigRef.current.set(codeSig, now);
 
-    if (!silent) {
-      playTelegraphChime(item.eventType);
-      showBrowserNotification(item.title, item.detail, `decamondo-${codeSig}`);
-    }
+    playTelegraphChime(item.eventType);
+    showBrowserNotification(item.title, item.detail, `decamondo-${codeSig}`);
     setAlerts((prev) => [item, ...prev].slice(0, 4));
   };
 
