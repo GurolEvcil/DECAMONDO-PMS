@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { getLowerPostTlAmount } from "../utils/folioBalanceDisplay";
 import {
   Printer,
   X,
@@ -369,7 +370,27 @@ export default function GuestReceiptModal({
   const extraPosts = activeScopedCharges.filter((c) => !c.isPayment);
   const extraPayments = activeScopedCharges.filter((c) => c.isPayment);
 
-  const extraPostsTotal = extraPosts.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const reportEurRate =
+    Number(exchangeRates?.EUR) > 0
+      ? Number(exchangeRates.EUR)
+      : Number(reservation.checkInRates?.EUR) > 0
+        ? Number(reservation.checkInRates!.EUR)
+        : 36.5;
+  const isReportCheckedOut = reservation.lifecycle === "CHECKED_OUT";
+  const getReportExtraAmount = (item: {
+    amount?: number;
+    eurAmount?: number;
+    serviceNote?: string;
+    isPayment?: boolean;
+  }) =>
+    item.isPayment
+      ? Number(item.amount) || 0
+      : getLowerPostTlAmount(item, reportEurRate, isReportCheckedOut);
+
+  const extraPostsTotal = extraPosts.reduce(
+    (sum, item) => sum + getReportExtraAmount(item),
+    0
+  );
   const extraPaymentsTotal = extraPayments.reduce(
     (sum, item) => sum + Math.abs(Number(item.amount) || 0),
     0
@@ -2073,7 +2094,7 @@ export default function GuestReceiptModal({
                           }`}
                         >
                           {item.isPayment ? "" : "+"}
-                          {item.amount.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL
+                          {getReportExtraAmount(item).toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL
                         </td>
                       </tr>
                     ))
