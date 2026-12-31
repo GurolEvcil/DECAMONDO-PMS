@@ -1,4 +1,5 @@
 import React from "react";
+import { computeLiveRoomFolioSummary } from "../utils/folioBalanceDisplay";
 import {
   USER_ROLES,
   buildReservationCreatePayload
@@ -1376,18 +1377,15 @@ export function usePmsReservationActions(base: any) {
       return;
     }
 
-    const rawLowerBalance = (res.extraCharges || []).reduce(
-      (sum, item) => sum + (Number(item.amount) || 0),
-      0
+    const liveSummary = computeLiveRoomFolioSummary(
+      res,
+      systemToday,
+      Number(exchangeRates?.EUR) || 36.5
     );
-    const lowerFolioBalance = Math.max(0, Math.round(rawLowerBalance * 100) / 100);
-    const remainingBalance = Math.max(0, Math.round((res.totalAmount - res.paidAmount) * 100) / 100);
-    const upperFolioBalance = Math.max(
-      0,
-      Math.round((remainingBalance - lowerFolioBalance) * 100) / 100
-    );
-    const effectiveOpenBalance = Math.max(remainingBalance, lowerFolioBalance);
-    const updatedPaidAmount = res.paidAmount + collectedNow;
+    const upperFolioBalance = liveSummary.upperBalanceTl;
+    const lowerFolioBalance = liveSummary.lowerBalanceTl;
+    const effectiveOpenBalance = liveSummary.totalRemainingTl;
+    const updatedPaidAmount = liveSummary.totalPaidTl + collectedNow;
 
     // Hem Üst Folyo hem Alt Folyo ayrı ayrı 0 TL olmadan Check-Out yapılamaz
     if ((upperFolioBalance > 0.01 || lowerFolioBalance > 0.01) && collectedNow < effectiveOpenBalance - 0.01) {

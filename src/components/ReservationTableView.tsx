@@ -1,4 +1,7 @@
-import { getEffectiveReservationBalance } from "../utils/folioBalanceDisplay";
+import {
+  getEffectiveReservationBalance,
+  computeLiveRoomFolioSummary,
+} from "../utils/folioBalanceDisplay";
 import { PAYMENT_BADGE_STYLES } from "../utils/pmsBootstrap";
 import { isCheckedOutOrPast } from "../utils/reservationLifecycle";
 import type { PmsControllerCtx } from "../hooks/useDecamondoPmsController";
@@ -456,76 +459,14 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
 
                       return filteredTableRows.map((row) => {
                       const effBal = getEffectiveReservationBalance(row);
-                      const liveFolioSync = (() => {
-                        if (activeModule !== "DUE_OUTS") return null;
-                        const eurRate =
-                          Number(row.checkInRates?.EUR) > 0
-                            ? Number(row.checkInRates!.EUR)
-                            : Number(exchangeRates?.EUR) > 0
-                              ? Number(exchangeRates.EUR)
-                              : 37.5;
-                        const isDayUse =
-                          (row.accommodationType || "").toUpperCase() === "DAY_USE";
-                        const postedSet = new Set(row.postedNights || []);
-                        const dailyEntries = Object.entries(row.dailyRatesEUR || {}).filter(
-                          ([dateISO]) => {
-                            if (dateISO.includes("|")) return true;
-                            const d = dateISO.split("#")[0].split("|")[0];
-                            if (isDayUse) return d <= systemToday;
-                            return d < systemToday || postedSet.has(d);
-                          }
-                        );
-                        const upperChargesTl = dailyEntries.reduce(
-                          (acc, [, eur]) => acc + Math.round((Number(eur) || 0) * eurRate),
-                          0
-                        );
-                        const upperPaidTl =
-                          (Number(row.checkInPayment?.tlEquivalent) || 0) +
-                          (row.upperPayments || []).reduce(
-                            (acc, p) => acc + (Number(p.tlEquivalent) || 0),
-                            0
-                          );
-                        const upperFolioBal = Math.max(
-                          0,
-                          Math.round((upperChargesTl - upperPaidTl) * 100) / 100
-                        );
-
-                        const activeExtras = (row.extraCharges || []).filter(
-                          (item) => !(item as { voided?: boolean }).voided
-                        );
-                        const lowerChargesTl = activeExtras.reduce(
-                          (acc, item) =>
-                            Number(item.amount) > 0 ? acc + Number(item.amount) : acc,
-                          0
-                        );
-                        const lowerPaidTl = activeExtras.reduce(
-                          (acc, item) =>
-                            Number(item.amount) < 0 ? acc + Math.abs(Number(item.amount)) : acc,
-                          0
-                        );
-                        const lowerFolioBal = Math.max(
-                          0,
-                          Math.round((lowerChargesTl - lowerPaidTl) * 100) / 100
-                        );
-                        const totalChargesTl = Math.round((upperChargesTl + lowerChargesTl) * 100) / 100;
-                        const totalPaidTl = Math.round((upperPaidTl + lowerPaidTl) * 100) / 100;
-                        const totalRemainingTl =
-                          Math.round((upperFolioBal + lowerFolioBal) * 100) / 100;
-                        const derivedStatus: "ODENDI" | "KISMI_ODENDI" | "ODENMEDI" =
-                          totalRemainingTl <= 0.01
-                            ? "ODENDI"
-                            : totalPaidTl > 0
-                              ? "KISMI_ODENDI"
-                              : "ODENMEDI";
-                        return {
-                          upperFolioBal,
-                          lowerFolioBal,
-                          totalChargesTl,
-                          totalPaidTl,
-                          totalRemainingTl,
-                          derivedStatus,
-                        };
-                      })();
+                      const liveFolioSync =
+                        activeModule === "DUE_OUTS"
+                          ? computeLiveRoomFolioSummary(
+                              row,
+                              systemToday,
+                              Number(exchangeRates?.EUR) || 36.5
+                            )
+                          : null;
                       const remaining = liveFolioSync
                         ? liveFolioSync.totalRemainingTl
                         : effBal.remainingTry;
@@ -537,7 +478,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                         : row.totalAmount;
                       const payStyle =
                         PAYMENT_BADGE_STYLES[
-                          liveFolioSync ? liveFolioSync.derivedStatus : effBal.paymentStatus
+                          liveFolioSync ? liveFolioSync.paymentStatus : effBal.paymentStatus
                         ];
                       const dueInputVal = dueOutPaymentInputs[row.id] ?? "";
                       const collectedNow = Number(dueInputVal) || 0;
@@ -753,8 +694,8 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                                     </span>
                                   </div>
                                   {activeModule === "DUE_OUTS" && liveFolioSync ? (() => {
-                                    const lowerFolioBal = liveFolioSync.lowerFolioBal;
-                                    const upperFolioBal = liveFolioSync.upperFolioBal;
+                                    const lowerFolioBal = liveFolioSync.lowerBalanceTl;
+                                    const upperFolioBal = liveFolioSync.upperBalanceTl;
                                     return (
                                       <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-left">
                                         <div
