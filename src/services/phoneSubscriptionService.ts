@@ -115,16 +115,19 @@ export async function togglePhoneSubscriptionActive(
   });
 }
 
+export function getChannelsForPhoneRole(
+  role: PhoneSubscription["role"]
+): ("TECH" | "HK")[] {
+  if (role === "HOUSEKEEPING") return ["HK"];
+  if (role === "TECHNICIAN") return ["TECH"];
+  return ["TECH", "HK"];
+}
+
 export async function updatePhoneSubscriptionRole(
   normalizedPhone: string,
   nextRole: PhoneSubscription["role"]
 ): Promise<void> {
-  const nextChannels: ("TECH" | "HK")[] =
-    nextRole === "HOUSEKEEPING"
-      ? ["HK", "TECH"]
-      : nextRole === "TECHNICIAN"
-        ? ["TECH", "HK"]
-        : ["TECH", "HK"];
+  const nextChannels = getChannelsForPhoneRole(nextRole);
   await updateDoc(doc(db, "phone_subscriptions", normalizedPhone), {
     role: nextRole,
     channels: nextChannels,
