@@ -525,6 +525,21 @@ export async function executeUnifiedNightAudit(
       created_at: closedAt,
     };
     tx.set(doc(db, "kasa_audit_logs", auditId), auditLog);
+
+    // Yeni Kural: Her End of Day sonrasında tüm aktif INHOUSE odalar otomatik KİRLİ statüsüne döner
+    for (const r of inhouseList) {
+      if (r.roomNumber) {
+        tx.set(
+          doc(db, "rooms", String(r.roomNumber)),
+          {
+            isDirty: true,
+            hkStatus: "DIRTY",
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+    }
   });
 
   return {
