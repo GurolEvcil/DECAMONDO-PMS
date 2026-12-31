@@ -164,6 +164,9 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
     systemToday
   } = ctx;
   const [isPaidOutModalOpen, setIsPaidOutModalOpen] = useState(false);
+  const [upperPostDrafts, setUpperPostDrafts] = useState<
+    Record<string, { note: string; amount: string }>
+  >({});
   return (
     <>
       {/* ================================================================== */}
@@ -1421,6 +1424,9 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                 );
                                 const baseDateISO = extractDailyRateDateISO(dateISO);
                                 const isExtraRateRow = dateISO.includes("#");
+                                const customUpperPostNote = dateISO.includes("|")
+                                  ? dateISO.split("|").slice(1).join("|").trim()
+                                  : "";
                                 const entryLabel = getDailyRateEntryOrderLabel(
                                   dateISO,
                                   Math.max(0, dayIndex),
@@ -1459,7 +1465,9 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                       </span>
                                       <div className="flex flex-col min-w-0">
                                         <span className="font-bold text-slate-800 text-[11px] truncate">
-                                          {entryLabel} ({formatTrDate(baseDateISO)})
+                                          {customUpperPostNote
+                                            ? customUpperPostNote
+                                            : `${entryLabel} (${formatTrDate(baseDateISO)})`}
                                         </span>
                                         <span className="text-[10px] text-slate-400 font-mono">
                                           {baseDateISO}
@@ -1543,6 +1551,172 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                             )}
                           </div>
                         </div>
+
+                        {/* ÜST FOLYO — POST (HİZMET & HARCAMA / KONAKLAMA) */}
+                        {(() => {
+                          const upperPostKey = `${activeRackGuest.id}:${col.id}`;
+                          const upperPostDraft = upperPostDrafts[upperPostKey] ?? {
+                            note: "",
+                            amount: "",
+                          };
+                          const latestEodEurRate =
+                            Number(exchangeRates?.EUR) > 0
+                              ? Number(exchangeRates.EUR)
+                              : eurRate;
+
+                          return (
+                            <div className="p-3 rounded-md bg-emerald-50/60 border border-emerald-200 flex flex-col gap-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 font-extrabold text-emerald-950 text-[11px]">
+                                  <Receipt className="w-3.5 h-3.5 text-emerald-700" />
+                                  <span>POST (HİZMET &amp; HARCAMA)</span>
+                                </div>
+                                <span className="px-2 py-0.5 rounded bg-white border border-emerald-200 text-[10px] font-bold text-emerald-900">
+                                  {col.isMain ? "Üst Folyo" : col.label}
+                                </span>
+                              </div>
+
+                              {posCatalog.filter((p) => p.isActive).length > 0 && (
+                                <select
+                                  disabled={isCheckedOutCardMode}
+                                  value=""
+                                  onChange={(e) => {
+                                    const picked = posCatalog.find(
+                                      (p) => p.id === e.target.value
+                                    );
+                                    if (picked) {
+                                      const itemEur = getCatalogItemEurPrice(picked);
+                                      const isManualAcc =
+                                        picked.category === "KONAKLAMA BEDELİ" &&
+                                        itemEur <= 0;
+                                      const noteStr = isManualAcc
+                                        ? `${picked.category}: ${picked.name}`
+                                        : `${picked.category}: ${picked.name} (${itemEur.toFixed(2)} €)`;
+                                      setUpperPostDrafts((prev) => ({
+                                        ...prev,
+                                        [upperPostKey]: {
+                                          note: noteStr,
+                                          amount: isManualAcc ? "" : itemEur.toFixed(2),
+                                        },
+                                      }));
+                                    }
+                                  }}
+                                  className="w-full border border-emerald-200 rounded px-2 py-1 text-[11px] font-semibold bg-white text-slate-700 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
+                                >
+                                  <option value="">POS / Minibar Katalogdan Hızlı Doldur...</option>
+                                  {posCatalog
+                                    .filter((p) => p.isActive)
+                                    .map((item) => {
+                                      const itemEur = getCatalogItemEurPrice(item);
+                                      const itemTl = Math.round(itemEur * latestEodEurRate);
+                                      const isManualAcc =
+                                        item.category === "KONAKLAMA BEDELİ" &&
+                                        itemEur <= 0;
+                                      return (
+                                        <option key={item.id} value={item.id}>
+                                          [{item.category}] {item.name} —{" "}
+                                          {isManualAcc
+                                            ? "Manuel Fiyat"
+                                            : `${itemEur.toFixed(2)} € (${itemTl.toLocaleString("tr-TR")} TL)`}
+                                        </option>
+                                      );
+                                    })}
+                                </select>
+                              )}
+
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  if (isCheckedOutCardMode) return;
+                                  const cleanNote = upperPostDraft.note.trim();
+                                  const eurVal = Number(upperPostDraft.amount);
+                                  if (!cleanNote || !Number.isFinite(eurVal) || eurVal <= 0) {
+                                    return;
+                                  }
+                                  const safeNote = cleanNote.replace(/\|/g, "-");
+                                  const newKey = `${systemToday}#${Date.now().toString(36)}|${safeNote}`;
+                                  setRackOperationDraft((prev) => {
+                                    if (!prev || prev.guest?.id !== activeRackGuest.id) {
+                                      return prev;
+                                    }
+                                    const nextDaily = {
+                                      ...(prev.guest.dailyRates || {}),
+                                      [newKey]: eurVal,
+                                    };
+                                    const fin = recalcRackGuestAccommodationFinancials(
+                                      prev.guest,
+                                      nextDaily,
+                                      eurRate
+                                    );
+                                    const nextSplits = {
+                                      ...(prev.guest.upperNightSplits || {}),
+                                      ...(col.isMain ? {} : { [newKey]: col.id }),
+                                    };
+                                    return {
+                                      ...prev,
+                                      guest: {
+                                        ...prev.guest,
+                                        ...fin,
+                                        upperNightSplits: nextSplits,
+                                      },
+                                    };
+                                  });
+                                  setUpperPostDrafts((prev) => ({
+                                    ...prev,
+                                    [upperPostKey]: { note: "", amount: "" },
+                                  }));
+                                }}
+                                className="flex gap-1.5"
+                              >
+                                <input
+                                  type="text"
+                                  disabled={isCheckedOutCardMode}
+                                  value={upperPostDraft.note}
+                                  onChange={(e) =>
+                                    setUpperPostDrafts((prev) => ({
+                                      ...prev,
+                                      [upperPostKey]: {
+                                        note: e.target.value,
+                                        amount: upperPostDraft.amount,
+                                      },
+                                    }))
+                                  }
+                                  placeholder="Açıklama (Konaklama, Ek Gece...)"
+                                  className="flex-1 min-w-0 border border-emerald-300 rounded px-2 py-1 text-xs bg-white text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
+                                />
+                                <input
+                                  type="number"
+                                  min={0.01}
+                                  step="0.01"
+                                  disabled={isCheckedOutCardMode}
+                                  value={upperPostDraft.amount}
+                                  onChange={(e) =>
+                                    setUpperPostDrafts((prev) => ({
+                                      ...prev,
+                                      [upperPostKey]: {
+                                        note: upperPostDraft.note,
+                                        amount: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder="€"
+                                  className="w-20 border border-emerald-300 rounded px-2 py-1 text-xs font-mono bg-white text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={
+                                    isCheckedOutCardMode ||
+                                    !upperPostDraft.note.trim() ||
+                                    !(Number(upperPostDraft.amount) > 0)
+                                  }
+                                  className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-xs cursor-pointer shrink-0"
+                                >
+                                  POST
+                                </button>
+                              </form>
+                            </div>
+                          );
+                        })()}
 
                         {/* Alınan Ödemeler & Ödeme Al */}
                         {(() => {
