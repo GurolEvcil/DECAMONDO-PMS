@@ -266,9 +266,7 @@ export interface ExecuteUnifiedNightAuditResult {
 export async function executeUnifiedNightAudit(
   params: ExecuteUnifiedNightAuditInput
 ): Promise<ExecuteUnifiedNightAuditResult> {
-  if (!KASA_ROLE_CAPABILITIES[params.actor.role].canRunNightAudit) {
-    throw new Error("Night Audit çalıştırmak için Gece Denetçisi veya Yönetici yetkisi gerekir.");
-  }
+  // Resepsiyon kullanıcıları dahil tüm yetkili ön büro personeli End of Day çalıştırabilir.
 
   const settingsDocId = params.settingsDocId || "stayflow_active";
   const nextDate = addDaysISO(params.businessDate, 1);

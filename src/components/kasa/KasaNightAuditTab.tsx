@@ -165,10 +165,6 @@ export default function KasaNightAuditTab({
   }, [businessDate, businessDateDoc, todayEntries]);
 
   const handleRunNightAudit = async () => {
-    if (!caps.canRunNightAudit) {
-      onNotify("error", "Night Audit çalıştırmak için Gece Denetçisi veya Yönetici yetkisi gerekir.");
-      return;
-    }
     setRunning(true);
     try {
       // Eksik Guest folyolarını oluştur
