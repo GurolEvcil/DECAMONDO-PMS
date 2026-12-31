@@ -258,12 +258,28 @@ export function MobileCrossTicketSheet({
       const nowIso = new Date().toISOString();
       const slaMin = closeToSales ? 30 : 120;
       const slaDeadline = new Date(Date.now() + slaMin * 60000).toISOString();
+      const mappedTechCat =
+        category.includes("Kapı") || category.includes("Kilit")
+          ? "LOCK"
+          : category.includes("Klima") || category.includes("Isıtma")
+            ? "HVAC"
+            : category.includes("Su") || category.includes("Tesisat")
+              ? "PLUMBING"
+              : category.includes("Elektrik")
+                ? "ELECTRICAL"
+                : "OTHER";
+      const mappedHkCat =
+        category.includes("Kontrol")
+          ? "INSPECTION"
+          : category.includes("Havalandırma")
+            ? "STAYOVER_CLEAN"
+            : "CHECKOUT_CLEAN";
       const baseTicket = {
         ticketCode: code,
         roomNumber,
         occupancyLabel: "Oda",
-        category,
-        priority: closeToSales ? "ACIL" : "NORMAL",
+        category: targetType === "TECH" ? mappedTechCat : mappedHkCat,
+        priority: closeToSales ? "URGENT" : "NORMAL",
         slaMinutes: slaMin,
         slaDeadlineAt: slaDeadline,
         status: "OPEN",
