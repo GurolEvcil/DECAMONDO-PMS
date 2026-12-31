@@ -1376,14 +1376,28 @@ export function usePmsReservationActions(base: any) {
       return;
     }
 
-    const remainingBalance = Math.max(0, res.totalAmount - res.paidAmount);
+    const rawLowerBalance = (res.extraCharges || []).reduce(
+      (sum, item) => sum + (Number(item.amount) || 0),
+      0
+    );
+    const lowerFolioBalance = Math.max(0, Math.round(rawLowerBalance * 100) / 100);
+    const remainingBalance = Math.max(0, Math.round((res.totalAmount - res.paidAmount) * 100) / 100);
+    const upperFolioBalance = Math.max(
+      0,
+      Math.round((remainingBalance - lowerFolioBalance) * 100) / 100
+    );
+    const effectiveOpenBalance = Math.max(remainingBalance, lowerFolioBalance);
     const updatedPaidAmount = res.paidAmount + collectedNow;
 
-    // Toplam ödeme ile örtüşme kontrolü
-    if (remainingBalance > 0 && updatedPaidAmount < res.totalAmount) {
-      setBannerMsg({
-        type: "error",
-        text: `Oda ${res.roomNumber} için kalan ödeme (${remainingBalance.toLocaleString("tr-TR")} TL) tam olarak tahsil edilmeden Check-Out yapılamaz!`,
+    // Hem Üst Folyo hem Alt Folyo ayrı ayrı 0 TL olmadan Check-Out yapılamaz
+    if ((upperFolioBalance > 0.01 || lowerFolioBalance > 0.01) && collectedNow < effectiveOpenBalance - 0.01) {
+      setErrorPopup({
+        title: "CHECK-OUT ENGELLENDİ — AÇIK FOLYO BAKİYESİ",
+        message: `Oda ${res.roomNumber || "—"} için Üst Folyo ve Alt Folyo bakiyelerinin ikisi de 0 TL olmadan Check-Out yapılamaz.`,
+        details: [
+          `ÜST FOLYO: ${upperFolioBalance.toLocaleString("tr-TR")} TL`,
+          `ALT FOLYO: ${lowerFolioBalance.toLocaleString("tr-TR")} TL`,
+        ],
       });
       return;
     }
