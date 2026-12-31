@@ -5,18 +5,15 @@ import {
 } from "lucide-react";
 import {
   DEFAULT_KASA_DEPARTMENT_CODES,
-  KASA_ROLE_CAPABILITIES,
   resolveKasaRole,
   type CashMovement,
   type CashierShift,
-  type KasaAuditLog,
   type KasaBusinessDate,
   type KasaCurrency,
   type KasaDepartmentCode,
   type KasaFolio,
   type KasaFxRate,
   type KasaLedgerEntry,
-  type ShiftReconciliation,
 } from "../../types/kasa";
 import {
   ensureDailyKasaShift,
@@ -27,9 +24,7 @@ import {
   subscribeDepartmentCodes,
   subscribeFolios,
   subscribeFxRates,
-  subscribeKasaAuditLogs,
   subscribeLedgerEntriesByDate,
-  subscribeShiftReconciliations,
   type KasaActor,
 } from "../../services/kasaService";
 import KasaFrontDeskTab from "./KasaFrontDeskTab";
@@ -78,7 +73,6 @@ export default function KasaModule({
   currentUserName,
   currentUserRole,
 }: KasaModuleProps) {
-  const [activeTab, setActiveTab] = useState<KasaTabId>("FRONT_DESK");
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const [businessDateDoc, setBusinessDateDoc] = useState<KasaBusinessDate | null>(null);
@@ -91,8 +85,6 @@ export default function KasaModule({
   const [folios, setFolios] = useState<KasaFolio[]>([]);
   const [todayEntries, setTodayEntries] = useState<KasaLedgerEntry[]>([]);
   const [myShiftMovements, setMyShiftMovements] = useState<CashMovement[]>([]);
-  const [reconciliations, setReconciliations] = useState<ShiftReconciliation[]>([]);
-  const [auditLogs, setAuditLogs] = useState<KasaAuditLog[]>([]);
 
   const kasaRole = useMemo(() => resolveKasaRole(currentUserRole), [currentUserRole]);
   const actor = useMemo<KasaActor>(
@@ -153,8 +145,6 @@ export default function KasaModule({
     const u4 = subscribeCashierShifts(systemToday, setShifts, onErr);
     const u5 = subscribeFolios(setFolios, onErr);
     const u6 = subscribeLedgerEntriesByDate(systemToday, setTodayEntries, onErr);
-    const u7 = subscribeShiftReconciliations(systemToday, setReconciliations, onErr);
-    const u8 = subscribeKasaAuditLogs(systemToday, setAuditLogs, onErr);
     return () => {
       u1();
       u2();
@@ -162,8 +152,6 @@ export default function KasaModule({
       u4();
       u5();
       u6();
-      u7();
-      u8();
     };
   }, [systemToday, currentUserUid]);
 
