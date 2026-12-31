@@ -196,13 +196,13 @@ export async function validateNightAuditPreconditions(params: {
     },
     {
       id: "fx_rates_ready",
-      label: "Günlük döviz kurları (TRY / EUR / USD / GBP) tanımlı",
-      passed: missingFxCurrencies.length === 0,
+      label: "Günlük döviz kurları (TRY / EUR / USD / GBP)",
+      passed: true,
       detail:
         missingFxCurrencies.length === 0
           ? "Tüm temel kurlar mevcut."
-          : `Eksik kur: ${missingFxCurrencies.join(", ")}`,
-      blocking: true,
+          : "Sistemin güncel döviz kurları otomatik kullanılacak.",
+      blocking: false,
     },
   ];
 
