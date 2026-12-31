@@ -1081,7 +1081,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                                             <>
                                               <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
                                               <span>
-                                                Bakiye 0 değil ({netBalance.toLocaleString("tr-TR")} TL)
+                                                Bakiye: {netBalance.toLocaleString("tr-TR")} TL
                                               </span>
                                             </>
                                           ) : (
