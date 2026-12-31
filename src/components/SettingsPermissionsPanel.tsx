@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ShieldCheck, History, RotateCcw, UserPlus, Trash2, Users, Lock, Smartphone, Copy, Check, Power } from 'lucide-react';
 import { DEFAULT_ROLE_PERMISSIONS, type AuditLogEntry, type ExtendedUserRole, type PhoneSubscription, type RolePermissionMatrix, type RolePermissionsMap, type SubscriptionChannel, type TicketSenderRole } from '../types/pms';
-import { deletePhoneSubscription, subscribeToPhoneSubscriptions, togglePhoneSubscriptionActive, upsertPhoneSubscription } from '../services/phoneSubscriptionService';
+import { deletePhoneSubscription, subscribeToPhoneSubscriptions, togglePhoneSubscriptionActive,
+  updatePhoneSubscriptionRole, upsertPhoneSubscription } from '../services/phoneSubscriptionService';
 export interface StaffRoleAssignment { email: string; name: string; role: ExtendedUserRole; addedAt?: string; }
 interface Props { permissions: RolePermissionsMap; currentUserRole: ExtendedUserRole; canManage: boolean; auditLogs: AuditLogEntry[]; onSavePermissions: (next: RolePermissionsMap) => Promise<void>; staffAssignments?: StaffRoleAssignment[]; ownerEmail?: string; onSaveStaffAssignments?: (nextList: StaffRoleAssignment[]) => Promise<void>; }
 const ROLE_LABELS: Partial<Record<ExtendedUserRole, { name: string; desc: string }>> = {
@@ -157,7 +158,27 @@ export default function SettingsPermissionsPanel({ permissions, currentUserRole,
                 <tr key={s.id}>
                   <td className='py-2 px-3 font-mono font-bold text-slate-900'>{s.phone}</td>
                   <td className='py-2 px-3 font-semibold'>{s.name}</td>
-                  <td className='py-2 px-3'><span className='px-2 py-0.5 rounded bg-slate-100 text-[11px] font-bold'>{s.role}</span></td>
+                  <td className='py-2 px-3'>
+                    {canManage ? (
+                      <select
+                        value={s.role}
+                        onChange={(e) =>
+                          void updatePhoneSubscriptionRole(
+                            s.normalizedPhone,
+                            e.target.value as PhoneSubscription["role"]
+                          )
+                        }
+                        className='px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-bold text-slate-800 cursor-pointer'
+                      >
+                        <option value='RECEPTION'>Resepsiyon</option>
+                        <option value='HOUSEKEEPING'>Housekeeping</option>
+                        <option value='TECHNICIAN'>Teknik Servis</option>
+                        <option value='MANAGER'>Yönetici</option>
+                      </select>
+                    ) : (
+                      <span className='px-2 py-0.5 rounded bg-slate-100 text-[11px] font-bold'>{s.role}</span>
+                    )}
+                  </td>
                   <td className='py-2 px-3'>
                     <div className='flex items-center gap-1'>
                       {s.channels.includes('TECH') && <span className='px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold'>Teknik</span>}
