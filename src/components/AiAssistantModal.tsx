@@ -297,7 +297,22 @@ export default function AiAssistantModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: clean,
-          systemToday,
+          systemToday: (() => {
+            try {
+              const [y, m, d] = (systemToday || "").split("-").map(Number);
+              if (y && m && d) {
+                const trLabel = new Date(y, m - 1, d).toLocaleDateString("tr-TR", {
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                });
+                return `${systemToday} (${trLabel})`;
+              }
+            } catch {
+              // ignore
+            }
+            return systemToday;
+          })(),
           catalog: activeCatalogPayload,
           inhouseRooms,
           allReservations: allReservationsSummary,
