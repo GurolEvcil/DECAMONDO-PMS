@@ -456,8 +456,89 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
 
                       return filteredTableRows.map((row) => {
                       const effBal = getEffectiveReservationBalance(row);
-                      const remaining = effBal.remainingTry;
-                      const payStyle = PAYMENT_BADGE_STYLES[effBal.paymentStatus];
+                      const liveFolioSync = (() => {
+                        if (activeModule !== "DUE_OUTS") return null;
+                        const eurRate =
+                          Number(row.checkInRates?.EUR) > 0
+                            ? Number(row.checkInRates!.EUR)
+                            : Number(exchangeRates?.EUR) > 0
+                              ? Number(exchangeRates.EUR)
+                              : 37.5;
+                        const isDayUse =
+                          (row.accommodationType || "").toUpperCase() === "DAY_USE";
+                        const postedSet = new Set(row.postedNights || []);
+                        const dailyEntries = Object.entries(row.dailyRatesEUR || {}).filter(
+                          ([dateISO]) => {
+                            if (dateISO.includes("|")) return true;
+                            const d = dateISO.split("#")[0].split("|")[0];
+                            if (isDayUse) return d <= systemToday;
+                            return d < systemToday || postedSet.has(d);
+                          }
+                        );
+                        const upperChargesTl = dailyEntries.reduce(
+                          (acc, [, eur]) => acc + Math.round((Number(eur) || 0) * eurRate),
+                          0
+                        );
+                        const upperPaidTl =
+                          (Number(row.checkInPayment?.tlEquivalent) || 0) +
+                          (row.upperPayments || []).reduce(
+                            (acc, p) => acc + (Number(p.tlEquivalent) || 0),
+                            0
+                          );
+                        const upperFolioBal = Math.max(
+                          0,
+                          Math.round((upperChargesTl - upperPaidTl) * 100) / 100
+                        );
+
+                        const activeExtras = (row.extraCharges || []).filter(
+                          (item) => !(item as { voided?: boolean }).voided
+                        );
+                        const lowerChargesTl = activeExtras.reduce(
+                          (acc, item) =>
+                            Number(item.amount) > 0 ? acc + Number(item.amount) : acc,
+                          0
+                        );
+                        const lowerPaidTl = activeExtras.reduce(
+                          (acc, item) =>
+                            Number(item.amount) < 0 ? acc + Math.abs(Number(item.amount)) : acc,
+                          0
+                        );
+                        const lowerFolioBal = Math.max(
+                          0,
+                          Math.round((lowerChargesTl - lowerPaidTl) * 100) / 100
+                        );
+                        const totalChargesTl = Math.round((upperChargesTl + lowerChargesTl) * 100) / 100;
+                        const totalPaidTl = Math.round((upperPaidTl + lowerPaidTl) * 100) / 100;
+                        const totalRemainingTl =
+                          Math.round((upperFolioBal + lowerFolioBal) * 100) / 100;
+                        const derivedStatus: "ODENDI" | "KISMI_ODENDI" | "ODENMEDI" =
+                          totalRemainingTl <= 0.01
+                            ? "ODENDI"
+                            : totalPaidTl > 0
+                              ? "KISMI_ODENDI"
+                              : "ODENMEDI";
+                        return {
+                          upperFolioBal,
+                          lowerFolioBal,
+                          totalChargesTl,
+                          totalPaidTl,
+                          totalRemainingTl,
+                          derivedStatus,
+                        };
+                      })();
+                      const remaining = liveFolioSync
+                        ? liveFolioSync.totalRemainingTl
+                        : effBal.remainingTry;
+                      const displayPaidAmount = liveFolioSync
+                        ? liveFolioSync.totalPaidTl
+                        : row.paidAmount;
+                      const displayTotalAmount = liveFolioSync
+                        ? liveFolioSync.totalChargesTl
+                        : row.totalAmount;
+                      const payStyle =
+                        PAYMENT_BADGE_STYLES[
+                          liveFolioSync ? liveFolioSync.derivedStatus : effBal.paymentStatus
+                        ];
                       const dueInputVal = dueOutPaymentInputs[row.id] ?? "";
                       const collectedNow = Number(dueInputVal) || 0;
                       const isCancelledOrNoShow = row.lifecycle === "CANCELLED" || row.lifecycle === "NO_SHOW";
@@ -503,8 +584,8 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                           {activeModule === "DUE_OUTS" && (
                             <td className="py-2.5 px-3 text-center">
                               {row.lifecycle === "INHOUSE" ? (() => {
-                                const bal = Math.max(0, row.totalAmount - row.paidAmount - (Number(dueOutPaymentInputs[row.id]) || 0));
-                                const isZeroBal = bal <= 0;
+                                const bal = Math.max(0, remaining - (Number(dueOutPaymentInputs[row.id]) || 0));
+                                const isZeroBal = bal <= 0.01;
                                 return (
                                   <input
                                     type="checkbox"
@@ -656,8 +737,8 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                               return (
                                 <>
                                   <div className="font-mono font-bold text-slate-900 tabular-nums">
-                                    {row.paidAmount.toLocaleString("tr-TR")} /{" "}
-                                    {row.totalAmount.toLocaleString("tr-TR")} TL
+                                    {displayPaidAmount.toLocaleString("tr-TR")} /{" "}
+                                    {displayTotalAmount.toLocaleString("tr-TR")} TL
                                   </div>
                                   <div className="mt-0.5 flex items-center justify-end gap-1.5">
                                     {remaining > 0 && (
@@ -671,16 +752,9 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                                       {payStyle.label}{effBal.hasLegacySyncMismatch ? " · Kasa Senkron Farkı" : ""}
                                     </span>
                                   </div>
-                                  {activeModule === "DUE_OUTS" ? (() => {
-                                    const rawLowerBal = (row.extraCharges || []).reduce(
-                                      (acc, item) => acc + (Number(item.amount) || 0),
-                                      0
-                                    );
-                                    const lowerFolioBal = Math.max(0, Math.round(rawLowerBal * 100) / 100);
-                                    const upperFolioBal = Math.max(
-                                      0,
-                                      Math.round((Math.max(0, remaining) - lowerFolioBal) * 100) / 100
-                                    );
+                                  {activeModule === "DUE_OUTS" && liveFolioSync ? (() => {
+                                    const lowerFolioBal = liveFolioSync.lowerFolioBal;
+                                    const upperFolioBal = liveFolioSync.upperFolioBal;
                                     return (
                                       <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-left">
                                         <div
@@ -842,7 +916,7 @@ export function ReservationTableView({ ctx }: { ctx: PmsControllerCtx }) {
                                       {remaining.toLocaleString("tr-TR")} TL
                                     </span>
                                     <span className="text-[10px] font-mono text-slate-500 tabular-nums">
-                                      Toplam: {row.totalAmount.toLocaleString("tr-TR")} TL
+                                      Toplam: {displayTotalAmount.toLocaleString("tr-TR")} TL
                                     </span>
                                     {remaining > 0 && collectedNow > 0 && (
                                       <span
