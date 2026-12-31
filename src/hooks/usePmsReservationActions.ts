@@ -1705,7 +1705,10 @@ export function usePmsReservationActions(base: any) {
       if (fSnap.exists()) {
         hasKasaFolio = true;
         const gate = await checkGuestFolioCanCheckOut(folioId);
-        if (!gate.canCheckOut) {
+        const isPmsSettled =
+          (Number(res.paidAmount) || 0) >= (Number(res.totalAmount) || 0) - 0.01 &&
+          (Number(res.totalAmount) || 0) > 0;
+        if (!gate.canCheckOut && !isPmsSettled) {
           setErrorPopup({
             title: "ERKEN CHECK-OUT ENGELLENDİ — KASA FOLYO BAKİYESİ AÇIK",
             message: gate.blockReason || "Tüm folyo pencereleri 0,00 TL olmalıdır.",
