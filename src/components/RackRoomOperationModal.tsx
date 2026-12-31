@@ -167,6 +167,9 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
   const [upperPostDrafts, setUpperPostDrafts] = useState<
     Record<string, { note: string; amount: string }>
   >({});
+  const [upperPostFolioBucket, setUpperPostFolioBucket] = useState<
+    "GUEST" | "COMPANY"
+  >("GUEST");
   return (
     <>
       {/* ================================================================== */}
@@ -1571,9 +1574,36 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                   <Receipt className="w-3.5 h-3.5 text-emerald-700" />
                                   <span>POST (HİZMET &amp; HARCAMA)</span>
                                 </div>
-                                <span className="px-2 py-0.5 rounded bg-white border border-emerald-200 text-[10px] font-bold text-emerald-900">
-                                  {col.isMain ? "Üst Folyo" : col.label}
-                                </span>
+                                {col.isMain ? (
+                                  <select
+                                    aria-label="Üst Folyo Hedefi"
+                                    disabled={isCheckedOutCardMode}
+                                    value={upperPostFolioBucket}
+                                    onChange={(e) => {
+                                      const nextBucket = e.target.value as
+                                        | "GUEST"
+                                        | "COMPANY";
+                                      setUpperPostFolioBucket(nextBucket);
+                                      if (
+                                        nextBucket === "COMPANY" &&
+                                        upperSplits.length === 0
+                                      ) {
+                                        void handleAddSplitPerson(
+                                          activeRackGuest,
+                                          "UPPER"
+                                        );
+                                      }
+                                    }}
+                                    className="border border-emerald-300 rounded px-1.5 py-0.5 text-[10px] font-extrabold bg-white text-emerald-900 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
+                                  >
+                                    <option value="GUEST">Misafir Üst Folyo</option>
+                                    <option value="COMPANY">Şirket / Acenta</option>
+                                  </select>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded bg-white border border-emerald-200 text-[10px] font-bold text-emerald-900">
+                                    {col.label}
+                                  </span>
+                                )}
                               </div>
 
                               {posCatalog.filter((p) => p.isActive).length > 0 && (
@@ -1648,9 +1678,15 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                       nextDaily,
                                       eurRate
                                     );
+                                    const targetSplitId = !col.isMain
+                                      ? col.id
+                                      : upperPostFolioBucket === "COMPANY" &&
+                                          (prev.guest.upperFolioSplits || []).length > 0
+                                        ? prev.guest.upperFolioSplits![0].id
+                                        : null;
                                     const nextSplits = {
                                       ...(prev.guest.upperNightSplits || {}),
-                                      ...(col.isMain ? {} : { [newKey]: col.id }),
+                                      ...(targetSplitId ? { [newKey]: targetSplitId } : {}),
                                     };
                                     return {
                                       ...prev,
@@ -2415,9 +2451,21 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                 aria-label="Folyo Hedefi"
                                 disabled={isCheckedOutCardMode}
                                 value={postFolioBucket}
-                                onChange={(e) =>
-                                  setPostFolioBucket(e.target.value as "GUEST" | "COMPANY")
-                                }
+                                onChange={(e) => {
+                                  const nextBucket = e.target.value as
+                                    | "GUEST"
+                                    | "COMPANY";
+                                  setPostFolioBucket(nextBucket);
+                                  if (
+                                    nextBucket === "COMPANY" &&
+                                    lowerSplits.length === 0
+                                  ) {
+                                    void handleAddSplitPerson(
+                                      activeRackGuest,
+                                      "LOWER"
+                                    );
+                                  }
+                                }}
                                 className="border border-indigo-300 rounded px-1.5 py-0.5 text-[10px] font-extrabold bg-white text-indigo-900 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                               >
                                 <option value="GUEST">Misafir Alt Folyo</option>
@@ -2484,12 +2532,17 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                               e.preventDefault();
                               if (isCheckedOutCardMode) return;
                               if (col.isMain) {
+                                const targetSplitId =
+                                  postFolioBucket === "COMPANY" &&
+                                  lowerSplits.length > 0
+                                    ? lowerSplits[0].id
+                                    : "MAIN";
                                 void handlePostRoomCharge(
                                   activeRackGuest,
                                   postServiceNote,
                                   postAmount,
                                   postFolioBucket,
-                                  "MAIN"
+                                  targetSplitId
                                 );
                               } else {
                                 void handlePostRoomCharge(
