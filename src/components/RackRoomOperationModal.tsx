@@ -1575,12 +1575,16 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                               ? Number(exchangeRates.EUR)
                               : eurRate;
 
+                          const accommodationCatalog = posCatalog.filter(
+                            (p) => p.isActive && p.category === "KONAKLAMA BEDELİ"
+                          );
+
                           return (
                             <div className="p-3 rounded-md bg-emerald-50/60 border border-emerald-200 flex flex-col gap-2">
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-1.5 font-extrabold text-emerald-950 text-[11px]">
                                   <Receipt className="w-3.5 h-3.5 text-emerald-700" />
-                                  <span>POST (HİZMET &amp; HARCAMA)</span>
+                                  <span>POST (KONAKLAMA BEDELİ)</span>
                                 </div>
                                 {col.isMain ? (
                                   <select
@@ -1614,22 +1618,20 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                 )}
                               </div>
 
-                              {posCatalog.filter((p) => p.isActive).length > 0 && (
+                              {accommodationCatalog.length > 0 && (
                                 <select
                                   disabled={isCheckedOutCardMode}
                                   value=""
                                   onChange={(e) => {
-                                    const picked = posCatalog.find(
+                                    const picked = accommodationCatalog.find(
                                       (p) => p.id === e.target.value
                                     );
                                     if (picked) {
                                       const itemEur = getCatalogItemEurPrice(picked);
-                                      const isManualAcc =
-                                        picked.category === "KONAKLAMA BEDELİ" &&
-                                        itemEur <= 0;
+                                      const isManualAcc = itemEur <= 0;
                                       const noteStr = isManualAcc
-                                        ? `${picked.category}: ${picked.name}`
-                                        : `${picked.category}: ${picked.name} (${itemEur.toFixed(2)} €)`;
+                                        ? `KONAKLAMA BEDELİ: ${picked.name}`
+                                        : `KONAKLAMA BEDELİ: ${picked.name} (${itemEur.toFixed(2)} €)`;
                                       setUpperPostDrafts((prev) => ({
                                         ...prev,
                                         [upperPostKey]: {
@@ -1641,24 +1643,20 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                   }}
                                   className="w-full border border-emerald-200 rounded px-2 py-1 text-[11px] font-semibold bg-white text-slate-700 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                                 >
-                                  <option value="">POS / Minibar Katalogdan Hızlı Doldur...</option>
-                                  {posCatalog
-                                    .filter((p) => p.isActive)
-                                    .map((item) => {
-                                      const itemEur = getCatalogItemEurPrice(item);
-                                      const itemTl = Math.round(itemEur * latestEodEurRate);
-                                      const isManualAcc =
-                                        item.category === "KONAKLAMA BEDELİ" &&
-                                        itemEur <= 0;
-                                      return (
-                                        <option key={item.id} value={item.id}>
-                                          [{item.category}] {item.name} —{" "}
-                                          {isManualAcc
-                                            ? "Manuel Fiyat"
-                                            : `${itemEur.toFixed(2)} € (${itemTl.toLocaleString("tr-TR")} TL)`}
-                                        </option>
-                                      );
-                                    })}
+                                  <option value="">Konaklama Bedeli Katalogdan Seç...</option>
+                                  {accommodationCatalog.map((item) => {
+                                    const itemEur = getCatalogItemEurPrice(item);
+                                    const itemTl = Math.round(itemEur * latestEodEurRate);
+                                    const isManualAcc = itemEur <= 0;
+                                    return (
+                                      <option key={item.id} value={item.id}>
+                                        [KONAKLAMA BEDELİ] {item.name} —{" "}
+                                        {isManualAcc
+                                          ? "Manuel Fiyat"
+                                          : `${itemEur.toFixed(2)} € (${itemTl.toLocaleString("tr-TR")} TL)`}
+                                      </option>
+                                    );
+                                  })}
                                 </select>
                               )}
 
