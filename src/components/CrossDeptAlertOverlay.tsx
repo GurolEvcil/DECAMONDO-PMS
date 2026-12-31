@@ -71,40 +71,53 @@ function playTelegraphChime(
 
     const ctx = getAudioContext();
     if (!ctx) return;
+
+    const scheduleTones = () => {
+      try {
+        // 1.5 saniye (1500 ms) uzunluğunda sembolik telgraf (Mors dit-dah) ritimleri
+        const config =
+          eventType === "CREATED"
+            ? { patternMs: [75, 75, 195, 75, 195, 75, 75, 195, 75], gapSec: 0.07 } // 1495 ms
+            : eventType === "RESOLVED"
+              ? { patternMs: [75, 195, 75, 195, 75, 195, 75, 195], gapSec: 0.06 } // 1500 ms
+              : { patternMs: [75, 75, 75, 195, 75, 75, 75, 195, 75, 75], gapSec: 0.07 }; // 1500 ms
+
+        let cursor = ctx.currentTime + 0.02;
+        const freq = 740;
+
+        config.patternMs.forEach((durMs) => {
+          const durSec = durMs / 1000;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(freq, cursor);
+          gain.gain.setValueAtTime(0.001, cursor);
+          gain.gain.linearRampToValueAtTime(0.28, cursor + 0.006);
+          gain.gain.setValueAtTime(0.28, cursor + Math.max(0.01, durSec - 0.008));
+          gain.gain.linearRampToValueAtTime(0.001, cursor + durSec);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(cursor);
+          osc.stop(cursor + durSec + 0.005);
+          cursor += durSec + config.gapSec;
+        });
+      } catch {
+        // Sessizce yoksay
+      }
+    };
+
     if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().then(scheduleTones).catch(() => {});
+    } else {
+      scheduleTones();
     }
-
-    // 1.5 saniye (1500 ms) uzunluğunda sembolik telgraf (Mors dit-dah) ritimleri
-    const config =
-      eventType === "CREATED"
-        ? { patternMs: [75, 75, 195, 75, 195, 75, 75, 195, 75], gapSec: 0.07 } // 1495 ms
-        : eventType === "RESOLVED"
-          ? { patternMs: [75, 195, 75, 195, 75, 195, 75, 195], gapSec: 0.06 } // 1500 ms
-          : { patternMs: [75, 75, 75, 195, 75, 75, 75, 195, 75, 75], gapSec: 0.07 }; // 1500 ms
-
-    let cursor = ctx.currentTime;
-    const freq = 740;
-
-    config.patternMs.forEach((durMs) => {
-      const durSec = durMs / 1000;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, cursor);
-      gain.gain.setValueAtTime(0.001, cursor);
-      gain.gain.linearRampToValueAtTime(0.24, cursor + 0.006);
-      gain.gain.setValueAtTime(0.24, cursor + Math.max(0.01, durSec - 0.008));
-      gain.gain.linearRampToValueAtTime(0.001, cursor + durSec);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(cursor);
-      osc.stop(cursor + durSec + 0.005);
-      cursor += durSec + config.gapSec;
-    });
   } catch {
     // Sessizce yoksay
   }
+}
+
+export function unlockMobileAlertAudio(): void {
+  void unlockAudioContext();
 }
 
 function showBrowserNotification(title: string, body: string) {
@@ -140,15 +153,19 @@ export default function CrossDeptAlertOverlay({
     new Map()
   );
 
-  // İlk kullanıcı etkileşiminde ses motorunu arka planda uyandır
+  // İlk kullanıcı etkileşiminde (mobil touchstart/click dahil) ses motorunu uyandır
   useEffect(() => {
     const handleUnlock = () => {
       void unlockAudioContext();
     };
     window.addEventListener("pointerdown", handleUnlock, { passive: true });
+    window.addEventListener("touchstart", handleUnlock, { passive: true });
+    window.addEventListener("click", handleUnlock, { passive: true });
     window.addEventListener("keydown", handleUnlock, { passive: true });
     return () => {
       window.removeEventListener("pointerdown", handleUnlock);
+      window.removeEventListener("touchstart", handleUnlock);
+      window.removeEventListener("click", handleUnlock);
       window.removeEventListener("keydown", handleUnlock);
     };
   }, []);

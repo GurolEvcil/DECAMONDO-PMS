@@ -129,23 +129,36 @@ export default function MobileFieldApp({
           const notes = Array.isArray(data[field]) ? (data[field] as Array<Record<string, unknown>>) : [];
           let changed = false;
           const nextNotes = notes.map((n) => {
+            const noteText = typeof n.text === "string" ? n.text.toLowerCase() : "";
+            const ticketDesc = (t.description || "").toLowerCase();
             const matches =
               n.id === t.id ||
               n.ticketId === t.id ||
               (t.ticketCode && n.ticketCode === t.ticketCode) ||
-              (t.description && typeof n.text === "string" && n.text.includes(t.description));
+              (ticketDesc && noteText.includes(ticketDesc)) ||
+              (noteText && ticketDesc.includes(noteText));
             if (matches && !n.solved) {
               changed = true;
               return { ...n, solved: true, solvedAt: nowIso, solvedBy: staffName };
             }
             return n;
           });
+          // Resepsiyondan açılan talepte metin birebir örtüşmese bile ilgili odadaki açık notu ÇÖZÜLDÜ (SOLVED) yap
+          const finalNotes = changed
+            ? nextNotes
+            : nextNotes.map((n) => {
+                if (!n.solved) {
+                  changed = true;
+                  return { ...n, solved: true, solvedAt: nowIso, solvedBy: staffName };
+                }
+                return n;
+              });
           if (changed) {
-            const hasRemainingOpen = nextNotes.some((n) => !n.solved);
+            const hasRemainingOpen = finalNotes.some((n) => !n.solved);
             await setDoc(
               reqRef,
               {
-                [field]: nextNotes,
+                [field]: finalNotes,
                 [flagField]: hasRemainingOpen,
                 updatedAt: serverTimestamp(),
               },
