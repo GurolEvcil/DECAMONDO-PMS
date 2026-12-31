@@ -105,6 +105,47 @@ export default function MobileFieldApp({
     };
   }, []);
 
+  // Ekran koruyucuya geçmeyi önle (Screen Wake Lock API) + kilit ekranı bildirim izni
+  useEffect(() => {
+    let wakeLock: { release: () => Promise<void> } | null = null;
+    const requestWakeLock = async () => {
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+        };
+        if (nav.wakeLock && document.visibilityState === "visible") {
+          wakeLock = await nav.wakeLock.request("screen");
+        }
+      } catch {
+        // Desteklenmeyen veya pil tasarruf modundaki cihazlarda sessizce yoksay
+      }
+    };
+    void requestWakeLock();
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        void requestWakeLock();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      if (wakeLock) {
+        void wakeLock.release().catch(() => {});
+      }
+    };
+  }, []);
+
+  const handleToggleSoundAndNotifications = () => {
+    setSoundEnabled((v) => !v);
+    try {
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+        void Notification.requestPermission();
+      }
+    } catch {
+      // Sessizce yoksay
+    }
+  };
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(""), 3500);
@@ -213,7 +254,7 @@ export default function MobileFieldApp({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => setSoundEnabled((v) => !v)}
+            onClick={handleToggleSoundAndNotifications}
             className="px-3 py-2 rounded-xl border border-slate-600 bg-slate-900 text-white text-[13px] font-bold cursor-pointer"
           >
             {soundEnabled ? "🔔 Ses Açık" : "🔕 Sessiz"}
