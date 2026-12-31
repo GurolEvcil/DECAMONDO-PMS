@@ -171,7 +171,7 @@ export function computeLiveRoomFolioSummary(
   res: {
     lifecycle?: string;
     accommodationType?: string;
-    dailyRatesEUR?: Record<string, number>;
+    dailyRatesEUR?: Record<string, number | string>;
     postedNights?: string[];
     upperFolioSplits?: Array<{ id: string }>;
     lowerFolioSplits?: Array<{ id: string }>;
