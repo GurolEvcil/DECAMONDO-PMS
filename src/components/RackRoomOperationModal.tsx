@@ -1012,6 +1012,13 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                 const eurRate = roomLockedRates?.EUR || 37.5;
                 const allSortedNights = activeRackGuest?.dailyRatesEUR
                   ? Object.entries(activeRackGuest.dailyRatesEUR).sort(([a], [b]) => {
+                      const aManual = a.includes("|");
+                      const bManual = b.includes("|");
+                      if (!aManual && bManual) return -1;
+                      if (aManual && !bManual) return 1;
+                      if (aManual && bManual) {
+                        return a.localeCompare(b, undefined, { numeric: true });
+                      }
                       const da = extractDailyRateDateISO(a);
                       const db = extractDailyRateDateISO(b);
                       if (da !== db) return da.localeCompare(db);
@@ -1025,6 +1032,7 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                 const isDayUse = isDayUseAccommodation(activeRackGuest?.accommodationType);
                 const postedSet = new Set(activeRackGuest?.postedNights || []);
                 const validAllNights = allSortedNights.filter(([dateISO]) => {
+                  if (dateISO.includes("|")) return true;
                   const d = extractDailyRateDateISO(dateISO);
                   if (isDayUse) return d <= systemToday;
                   // DAY_USE dışındaki konaklamalarda oda ücreti yalnızca End of Day yapıldıkça (d < systemToday veya postedNights) Üst Folyo'ya yansır
@@ -1670,7 +1678,7 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                                       return prev;
                                     }
                                     const nextDaily = {
-                                      ...(prev.guest.dailyRates || {}),
+                                      ...(prev.guest.dailyRatesEUR || {}),
                                       [newKey]: eurVal,
                                     };
                                     const fin = recalcRackGuestAccommodationFinancials(
