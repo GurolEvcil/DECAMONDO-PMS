@@ -1,6 +1,6 @@
 import { pushToNotificationPool } from "../../services/notificationPoolService";
 import React, { useEffect, useState } from "react";
-import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
+import { collection, onSnapshot, doc, updateDoc, query, where } from "firebase/firestore";
 import { LogOut, Plus, CheckCircle2 } from "lucide-react";
 import { db } from "../../firebase";
 import MobileRoomsScreen from "./MobileRoomsScreen";
@@ -69,6 +69,7 @@ export default function MobileFieldApp({
   }, []);
   const [techTickets, setTechTickets] = useState<SimpleTicket[]>([]);
   const [hkTickets, setHkTickets] = useState<SimpleTicket[]>([]);
+  const [inhouseRoomNumbers, setInhouseRoomNumbers] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const u1 = onSnapshot(collection(db, "tickets"), (snap) => {
@@ -85,9 +86,22 @@ export default function MobileFieldApp({
           .filter((t) => !t.isArchived)
       );
     });
+    const u3 = onSnapshot(
+      query(collection(db, "reservations"), where("lifecycle", "==", "INHOUSE")),
+      (snap) => {
+        const set = new Set<string>();
+        snap.docs.forEach((d) => {
+          const rn = String((d.data() as { roomNumber?: string }).roomNumber || "").trim();
+          if (rn) set.add(rn);
+        });
+        setInhouseRoomNumbers(set);
+      },
+      () => {}
+    );
     return () => {
       u1();
       u2();
+      u3();
     };
   }, []);
 
@@ -125,6 +139,10 @@ export default function MobileFieldApp({
   const openTechCount = techTickets.filter((t) => t.status !== "RESOLVED" && t.status !== "CLOSED").length;
   const openHkCount = hkTickets.filter((t) => t.status !== "RESOLVED" && t.status !== "CLOSED").length;
   const activeList = tab === "TECH" ? techTickets : hkTickets;
+  const activeTicketRoomNumbers = new Set<string>([
+    ...techTickets.filter((t) => t.status !== "RESOLVED" && t.status !== "CLOSED" && t.roomNumber).map((t) => String(t.roomNumber)),
+    ...hkTickets.filter((t) => t.status !== "RESOLVED" && t.status !== "CLOSED" && t.roomNumber).map((t) => String(t.roomNumber)),
+  ]);
 
   return (
     <div style={desktopSiteZoom > 1 ? { zoom: desktopSiteZoom } : undefined} className="min-h-[100dvh] w-full bg-[#f1f5f9] text-[#0f172a] flex flex-col">
@@ -181,6 +199,8 @@ export default function MobileFieldApp({
         {tab === "ROOMS" ? (
           <MobileRoomsScreen
             rooms={rooms}
+            inhouseRoomNumbers={inhouseRoomNumbers}
+            activeTicketRoomNumbers={activeTicketRoomNumbers}
             isHousekeeping={isHk}
             onOpenStatus={(r) => setStatusRoom(r)}
             onOpenCrossTicket={(roomNumber, target) =>

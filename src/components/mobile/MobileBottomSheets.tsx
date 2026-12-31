@@ -255,19 +255,42 @@ export function MobileCrossTicketSheet({
       const id = `${prefix.toLowerCase()}_${Date.now()}`;
       const desc = `${category}${note.trim() ? `: ${note.trim()}` : ""}`;
 
-      await setDoc(doc(db, colName, id), {
-        id,
+      const nowIso = new Date().toISOString();
+      const slaMin = closeToSales ? 30 : 120;
+      const slaDeadline = new Date(Date.now() + slaMin * 60000).toISOString();
+      const baseTicket = {
         ticketCode: code,
         roomNumber,
+        occupancyLabel: "Oda",
         category,
-        description: desc,
+        priority: closeToSales ? "ACIL" : "NORMAL",
+        slaMinutes: slaMin,
+        slaDeadlineAt: slaDeadline,
         status: "OPEN",
-        priority: closeToSales ? "CRITICAL" : "NORMAL",
+        description: desc,
+        pmsRoomRefId: roomNumber,
         createdByRole: sourceDept,
         createdByName: actorName,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        lastMessageText: desc,
+        lastMessageAt: nowIso,
+        lastMessageSenderRole: sourceDept,
+        serverUpdatedAt: serverTimestamp(),
+      };
+      const fullPayload =
+        targetType === "TECH"
+          ? {
+              ...baseTicket,
+              pmsRoomStatus: closeToSales ? "OUT_OF_ORDER" : "CLOSED_TO_SALES",
+              setRoomOutOfService: closeToSales,
+            }
+          : {
+              ...baseTicket,
+              pmsRoomDirty: true,
+              markRoomDirtyOnOpen: true,
+            };
+      await setDoc(doc(db, colName, id), fullPayload);
 
       await updateDoc(doc(db, "rooms", roomNumber), {
         physicalStatus: closeToSales ? "OUT_OF_ORDER" : "CLOSED_TO_SALES",
