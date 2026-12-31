@@ -1099,9 +1099,14 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                       return a.localeCompare(b, undefined, { numeric: true });
                     })
                   : [];
-                const validAllNights = allSortedNights.filter(
-                  ([dateISO]) => extractDailyRateDateISO(dateISO) <= systemToday
-                );
+                const isDayUse = isDayUseAccommodation(activeRackGuest?.accommodationType);
+                const postedSet = new Set(activeRackGuest?.postedNights || []);
+                const validAllNights = allSortedNights.filter(([dateISO]) => {
+                  const d = extractDailyRateDateISO(dateISO);
+                  if (isDayUse) return d <= systemToday;
+                  // DAY_USE dışındaki konaklamalarda oda ücreti yalnızca End of Day yapıldıkça (d < systemToday veya postedNights) Üst Folyo'ya yansır
+                  return d < systemToday || postedSet.has(d);
+                });
                 const colNights = validAllNights.filter(
                   ([dateISO]) =>
                     (activeRackGuest?.upperNightSplits?.[dateISO] || "MAIN") === col.id
