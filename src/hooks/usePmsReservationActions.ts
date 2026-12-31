@@ -1177,7 +1177,7 @@ export function usePmsReservationActions(base: any) {
         void createHkTicketWithRoomSync({
           roomNumber: res.roomNumber,
           occupancyLabel: "Dolu (Check-In)",
-          category: "GENEL",
+          category: "INSPECTION",
           priority: "NORMAL",
           description: `Oda ${res.roomNumber} — Oda girişi yapıldı (${guestName}).`,
           markRoomDirtyOnOpen: false,
@@ -1530,8 +1530,8 @@ export function usePmsReservationActions(base: any) {
         void createHkTicketWithRoomSync({
           roomNumber: res.roomNumber,
           occupancyLabel: "Boş (Check-Out)",
-          category: "GENEL",
-          priority: "HIGH",
+          category: "CHECKOUT_CLEAN",
+          priority: "URGENT",
           description: `Oda ${res.roomNumber} — Oda çıkışı yapıldı (${guestName}). Oda kirli — temizlik bekliyor.`,
           markRoomDirtyOnOpen: true,
           createdByRole: "RECEPTION",
