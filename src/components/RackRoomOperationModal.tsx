@@ -3,6 +3,7 @@ import type { PmsControllerCtx } from "../hooks/useDecamondoPmsController";
 import {
   USER_ROLES
 } from "../utils/pmsBootstrap";
+import { computeLiveRoomFolioSummary } from "../utils/folioBalanceDisplay";
 import RoomPaidOutModal from "./kasa/RoomPaidOutModal";
 
 
@@ -2886,39 +2887,23 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
             <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-3 bg-white border-t border-slate-200 shrink-0">
               <div className="flex flex-wrap items-center gap-3">
                 {activeRackGuest ? (() => {
-                  const roomLockedRates = getEffectiveCheckInRatesForRes(activeRackGuest);
-                  const eurRate = roomLockedRates.EUR || 37.5;
-                  const validEntries = Object.entries(activeRackGuest.dailyRatesEUR || {})
-                    .filter(([d]) => extractDailyRateDateISO(d) <= systemToday);
-                  const totalAccommTl = Math.round(
-                    validEntries.reduce((acc, [, v]) => acc + (Number(v) || 0), 0) * eurRate
+                  const liveSummary = computeLiveRoomFolioSummary(
+                    activeRackGuest,
+                    systemToday,
+                    Number(exchangeRates?.EUR) || 36.5
                   );
-                  const activeExtraPosts = (activeRackGuest.extraCharges || [])
-                    .filter((e) => !e.isPayment && !e.voided)
-                    .reduce((s, e) => s + (Number(e.amount) || 0), 0);
-                  const totalUpperPaid =
-                    (activeRackGuest.checkInPayment?.tlAmount || 0) +
-                    (activeRackGuest.upperPayments || []).reduce(
-                      (s, p) => s + (Number(p.tlAmount) || 0),
-                      0
-                    );
-                  const totalLowerPaid = (activeRackGuest.extraCharges || [])
-                    .filter((e) => e.isPayment && !e.voided)
-                    .reduce((s, e) => s + Math.abs(Number(e.amount) || 0), 0);
-                  const overallBalance =
-                    totalAccommTl + activeExtraPosts - (totalUpperPaid + totalLowerPaid);
                   return (
                     <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono">
                       <span className="text-slate-600">
                         Oda Genel Borç:{" "}
                         <strong className="text-slate-900">
-                          {(totalAccommTl + activeExtraPosts).toLocaleString("tr-TR")} TL
+                          {liveSummary.totalChargesTl.toLocaleString("tr-TR")} TL
                         </strong>
                       </span>
                       <span className="text-emerald-700">
                         Toplam Ödenen:{" "}
                         <strong>
-                          {(totalUpperPaid + totalLowerPaid).toLocaleString("tr-TR", {
+                          {liveSummary.totalPaidTl.toLocaleString("tr-TR", {
                             minimumFractionDigits: 2,
                           })}{" "}
                           TL
@@ -2926,7 +2911,7 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
                       </span>
                       <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 font-black text-slate-900">
                         Oda Kalan Bakiye:{" "}
-                        {overallBalance.toLocaleString("tr-TR", {
+                        {liveSummary.totalRemainingTl.toLocaleString("tr-TR", {
                           minimumFractionDigits: 2,
                         })}{" "}
                         TL

@@ -123,3 +123,118 @@ export function getEffectiveReservationBalance(
     syncDiffTry: 0,
   };
 }
+
+export interface LiveRoomFolioSummary {
+  upperChargesTl: number;
+  upperPaidTl: number;
+  upperBalanceTl: number;
+  lowerChargesTl: number;
+  lowerPaidTl: number;
+  lowerBalanceTl: number;
+  totalChargesTl: number;
+  totalPaidTl: number;
+  totalRemainingTl: number;
+  paymentStatus: "ODENDI" | "KISMI_ODENDI" | "ODENMEDI";
+}
+
+/**
+ * Tek gerçeklik kaynağı (SSOT): Oda Operasyon Kartı'ndaki Üst Folyo (1. Kişi + bölünmüşler)
+ * ve Alt Folyo (1. Kişi + bölünmüşler) bakiyelerini birebir aynı formülle hesaplar.
+ * DUE_OUTS tablosu, Oda Operasyon Kartı alt çubuğu ve Check-Out kilidi bu fonksiyonu kullanır.
+ */
+export function computeLiveRoomFolioSummary(
+  res: {
+    lifecycle?: string;
+    accommodationType?: string;
+    dailyRatesEUR?: Record<string, number>;
+    postedNights?: string[];
+    checkInRates?: { EUR?: number } | null;
+    checkInPayment?: { tlAmount?: number; tlEquivalent?: number } | null;
+    upperPayments?: Array<{ tlAmount?: number; tlEquivalent?: number }>;
+    extraCharges?: Array<{
+      amount?: number;
+      eurAmount?: number;
+      serviceNote?: string;
+      isPayment?: boolean;
+      voided?: boolean;
+    }>;
+  },
+  systemToday: string,
+  latestEodEurRateInput: number
+): LiveRoomFolioSummary {
+  const latestEodEurRate =
+    Number.isFinite(latestEodEurRateInput) && latestEodEurRateInput > 0
+      ? latestEodEurRateInput
+      : 36.5;
+  const upperEurRate =
+    Number(res.checkInRates?.EUR) > 0 ? Number(res.checkInRates!.EUR) : latestEodEurRate;
+  const isDayUse = (res.accommodationType || "").toUpperCase() === "DAY_USE";
+  const isCheckedOut = res.lifecycle === "CHECKED_OUT";
+  const postedSet = new Set(res.postedNights || []);
+
+  // 1. ÜST FOLYO (Ana + tüm bölünmüş sütunlar)
+  const dailyEntries = Object.entries(res.dailyRatesEUR || {}).filter(([dateISO]) => {
+    if (dateISO.includes("|")) return true;
+    const d = dateISO.split("#")[0].split("|")[0];
+    if (isDayUse) return d <= systemToday;
+    return d < systemToday || postedSet.has(d);
+  });
+  const upperChargesTl = Math.round(
+    dailyEntries.reduce((acc, [, eur]) => acc + (Number(eur) || 0), 0) * upperEurRate
+  );
+  const checkInPaidTl =
+    Number(res.checkInPayment?.tlAmount ?? res.checkInPayment?.tlEquivalent) || 0;
+  const upperPaymentsTl = (res.upperPayments || []).reduce(
+    (acc, p) => acc + (Number(p.tlAmount ?? p.tlEquivalent) || 0),
+    0
+  );
+  const upperPaidTl = round2(checkInPaidTl + upperPaymentsTl);
+  const upperBalanceTl = Math.max(0, round2(upperChargesTl - upperPaidTl));
+
+  // 2. ALT FOLYO (Ana + tüm bölünmüş sütunlar)
+  const activeExtras = (res.extraCharges || []).filter((e) => !e.voided);
+  const lowerChargesTl = round2(
+    activeExtras
+      .filter((e) => !e.isPayment && (Number(e.amount) || 0) >= 0)
+      .reduce((acc, e) => {
+        let eurVal = typeof e.eurAmount === "number" && e.eurAmount > 0 ? e.eurAmount : 0;
+        if (eurVal <= 0 && typeof e.serviceNote === "string") {
+          const match = e.serviceNote.match(/\((\d+(?:[.,]\d+)?)\s*€\)/i);
+          eurVal = match ? Number(match[1].replace(",", ".")) || 0 : 0;
+        }
+        if (eurVal > 0 && !isCheckedOut) {
+          return acc + Math.round(eurVal * latestEodEurRate);
+        }
+        return acc + (Number(e.amount) || 0);
+      }, 0)
+  );
+  const lowerPaidTl = round2(
+    activeExtras
+      .filter((e) => Boolean(e.isPayment) || (Number(e.amount) || 0) < 0)
+      .reduce((acc, e) => acc + Math.abs(Number(e.amount) || 0), 0)
+  );
+  const lowerBalanceTl = Math.max(0, round2(lowerChargesTl - lowerPaidTl));
+
+  const totalChargesTl = round2(upperChargesTl + lowerChargesTl);
+  const totalPaidTl = round2(upperPaidTl + lowerPaidTl);
+  const totalRemainingTl = round2(upperBalanceTl + lowerBalanceTl);
+  const paymentStatus: "ODENDI" | "KISMI_ODENDI" | "ODENMEDI" =
+    totalRemainingTl <= 0.01
+      ? "ODENDI"
+      : totalPaidTl > 0.01
+        ? "KISMI_ODENDI"
+        : "ODENMEDI";
+
+  return {
+    upperChargesTl,
+    upperPaidTl,
+    upperBalanceTl,
+    lowerChargesTl,
+    lowerPaidTl,
+    lowerBalanceTl,
+    totalChargesTl,
+    totalPaidTl,
+    totalRemainingTl,
+    paymentStatus,
+  };
+}
