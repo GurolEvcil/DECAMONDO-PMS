@@ -1179,7 +1179,7 @@ export function usePmsReservationActions(base: any) {
           occupancyLabel: "Dolu (Check-In)",
           category: "GENEL",
           priority: "NORMAL",
-          description: `Oda ${res.roomNumber} Check-In yapıldı (${guestName}).`,
+          description: `Oda ${res.roomNumber} — Oda girişi yapıldı (${guestName}).`,
           markRoomDirtyOnOpen: false,
           createdByRole: "RECEPTION",
           createdByName: actorLabel,
@@ -1187,15 +1187,16 @@ export function usePmsReservationActions(base: any) {
         }).catch((e) => console.error("HK Check-In ticket error:", e));
 
         void pushToNotificationPool({
-          eventType: "ROOM_OCCUPANCY_CHANGED",
+          eventType: "TICKET_CREATED",
           roomNumber: res.roomNumber,
           sourceRole: currentUserRole || "RECEPTION",
+          targetDepts: ["HOUSEKEEPING"],
           actorName: actorLabel,
           actorRole: currentUserRole || "RECEPTION",
-          title: `Oda ${res.roomNumber} • Check-In Yapıldı`,
-          body: `${guestName} odaya giriş yaptı (Dolu).`,
+          title: `Oda ${res.roomNumber} • Oda Girişi Yapıldı`,
+          body: `Oda ${res.roomNumber} — Oda girişi yapıldı (${guestName}).`,
           priority: "NORMAL",
-          dedupKey: `CHECKIN_${res.id}_${systemToday}`,
+          dedupKey: `HK_CHECKIN_${res.id}_${systemToday}`,
           metadata: { occupancyStatus: "OCCUPIED" },
         }).catch((e) => console.error("Pool Check-In notify error:", e));
       }
@@ -1531,7 +1532,7 @@ export function usePmsReservationActions(base: any) {
           occupancyLabel: "Boş (Check-Out)",
           category: "GENEL",
           priority: "HIGH",
-          description: `Oda ${res.roomNumber} Check-Out yapıldı (${guestName}) — Oda kirli, temizlik bekliyor.`,
+          description: `Oda ${res.roomNumber} — Oda çıkışı yapıldı (${guestName}). Oda kirli — temizlik bekliyor.`,
           markRoomDirtyOnOpen: true,
           createdByRole: "RECEPTION",
           createdByName: actorLabel,
@@ -1539,15 +1540,16 @@ export function usePmsReservationActions(base: any) {
         }).catch((e) => console.error("HK Check-Out ticket error:", e));
 
         void pushToNotificationPool({
-          eventType: "ROOM_OCCUPANCY_CHANGED",
+          eventType: "TICKET_CREATED",
           roomNumber: res.roomNumber,
           sourceRole: currentUserRole || "RECEPTION",
+          targetDepts: ["HOUSEKEEPING"],
           actorName: actorLabel,
           actorRole: currentUserRole || "RECEPTION",
-          title: `Oda ${res.roomNumber} • Check-Out Yapıldı (Kirli)`,
-          body: `${guestName} çıkış yaptı. Oda kirli — temizlik bekliyor.`,
+          title: `Oda ${res.roomNumber} • Oda Çıkışı Yapıldı (Kirli)`,
+          body: `Oda ${res.roomNumber} — Oda çıkışı yapıldı (${guestName}). Oda kirli — temizlik bekliyor.`,
           priority: "HIGH",
-          dedupKey: `CHECKOUT_${res.id}_${systemToday}`,
+          dedupKey: `HK_CHECKOUT_${res.id}_${systemToday}`,
           metadata: { occupancyStatus: "VACANT" },
         }).catch((e) => console.error("Pool Check-Out notify error:", e));
       }
