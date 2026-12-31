@@ -1105,7 +1105,7 @@ export function usePmsFolioAndRackActions(base: any) {
     folioBucketOverride?: "GUEST" | "COMPANY",
     splitOwnerOverride = "MAIN"
   ) => {
-    if (isDateLockedByEod(reservation.checkIn)) {
+    if (reservation.lifecycle !== "INHOUSE" && isDateLockedByEod(reservation.checkIn)) {
       setErrorPopup({
         title: "GÜN SONU KİLİDİ — GEÇMİŞ TARİHLİ İŞLEM ENGELLENDİ",
         message: `Bu rezervasyonun ait olduğu dönem için Night Audit (End-of-Day) kapatılması yapılmıştır. Kilitli defterlere (Immutable Ledgers) yeni harcama eklenemez.`,
