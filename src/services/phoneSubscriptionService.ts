@@ -115,6 +115,24 @@ export async function togglePhoneSubscriptionActive(
   });
 }
 
+export async function updatePhoneSubscriptionRole(
+  normalizedPhone: string,
+  nextRole: PhoneSubscription["role"]
+): Promise<void> {
+  const nextChannels: ("TECH" | "HK")[] =
+    nextRole === "HOUSEKEEPING"
+      ? ["HK", "TECH"]
+      : nextRole === "TECHNICIAN"
+        ? ["TECH", "HK"]
+        : ["TECH", "HK"];
+  await updateDoc(doc(db, "phone_subscriptions", normalizedPhone), {
+    role: nextRole,
+    channels: nextChannels,
+    updatedAt: new Date().toISOString(),
+    serverUpdatedAt: serverTimestamp(),
+  });
+}
+
 export async function deletePhoneSubscription(
   normalizedPhone: string
 ): Promise<void> {
