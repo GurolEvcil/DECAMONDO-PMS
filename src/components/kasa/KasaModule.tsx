@@ -36,12 +36,12 @@ import {
   type KasaActor,
 } from "../../services/kasaService";
 import KasaFrontDeskTab from "./KasaFrontDeskTab";
-import KasaFolioTab, { type SimplePmsReservation } from "./KasaFolioTab";
+import type { SimplePmsReservation } from "./KasaFolioTab";
 import type { NightAuditReservationRef } from "./KasaNightAuditTab";
 import KasaReportsTab from "./KasaReportsTab";
 import { formatRate } from "./kasaReportExport";
 
-type KasaTabId = "FRONT_DESK" | "FOLIOS" | "REPORTS";
+type KasaTabId = "FRONT_DESK" | "REPORTS";
 
 export interface KasaModuleProps {
   systemToday: string;
@@ -172,8 +172,6 @@ export default function KasaModule({
 
   const tabs: Array<{ id: KasaTabId; label: string; icon: React.ReactNode }> = [
     { id: "FRONT_DESK", label: "Günlük Kasa", icon: <Wallet className="w-3.5 h-3.5" /> },
-    { id: "FOLIOS", label: "Folyolar (4 Pencere)", icon: <FolderKanban className="w-3.5 h-3.5" /> },
-    { id: "NIGHT_AUDIT", label: "Night Audit", icon: <Moon className="w-3.5 h-3.5" /> },
     { id: "REPORTS", label: "Raporlar & Denetim", icon: <FileBarChart2 className="w-3.5 h-3.5" /> },
   ];
 
@@ -265,19 +263,6 @@ export default function KasaModule({
           reservations={reservations}
           todayEntries={todayEntries}
           myShiftMovements={myShiftMovements}
-          fxRates={fxRates}
-          deptCodes={deptCodes}
-          onNotify={onNotify}
-        />
-      )}
-
-      {activeTab === "FOLIOS" && (
-        <KasaFolioTab
-          businessDate={systemToday}
-          actor={actor}
-          myOpenShift={activeDailyShift}
-          folios={folios}
-          reservations={reservations}
           fxRates={fxRates}
           deptCodes={deptCodes}
           onNotify={onNotify}

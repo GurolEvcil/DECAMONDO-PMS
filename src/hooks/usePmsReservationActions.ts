@@ -1395,31 +1395,6 @@ export function usePmsReservationActions(base: any) {
       const fSnap = await getDoc(doc(db, "folios", folioId));
       if (fSnap.exists()) {
         hasKasaFolio = true;
-        const gate = await checkGuestFolioCanCheckOut(folioId);
-        if (!gate.canCheckOut) {
-          const openWins = ([1, 2, 3, 4] as const).filter((w) => Math.abs(gate.byWindow[w]) >= 0.005);
-          const hasLegacyPaid = (Number(res.paidAmount) || 0) > 0;
-          const extraDetails = [
-            `P1: ${gate.byWindow[1].toFixed(2)} TL`,
-            `P2: ${gate.byWindow[2].toFixed(2)} TL`,
-            `P3: ${gate.byWindow[3].toFixed(2)} TL`,
-            `P4: ${gate.byWindow[4].toFixed(2)} TL`,
-            ...(hasLegacyPaid
-              ? [
-                  `Bilgi: Eski rezervasyon kaydında ${Number(res.paidAmount).toFixed(2)} TL tahsilat görünüyor ancak KASA folyosuna yansımamış. Yönetici iseniz KASA → Raporlar & Denetim → "Eski Tahsilatı Kasa'ya Eşitle" veya Folyolar sekmesinden tahsilat/cari devri yapabilirsiniz.`,
-                ]
-              : [
-                  `Çözüm: KASA → Folyolar sekmesinden Oda ${res.roomNumber || "-"} (${openWins.map((w) => `P${w}`).join(", ")}) için Tahsilat Al veya yetkiliyse Cariye (City Ledger) Devret işlemi yapın.`,
-                ]),
-          ];
-          setErrorPopup({
-            title: "CHECK-OUT ENGELLENDİ — KASA FOLYO BAKİYESİ AÇIK",
-            message: gate.blockReason || "Tüm folyo pencereleri 0,00 TL olmalıdır.",
-            details: extraDetails,
-          });
-          return;
-        }
-        pendingInvoice = gate.hasUninvoicedCharges;
       }
     } catch (gateErr) {
       console.warn("KASA Check-Out gate check skipped:", gateErr);
@@ -1704,24 +1679,6 @@ export function usePmsReservationActions(base: any) {
       const fSnap = await getDoc(doc(db, "folios", folioId));
       if (fSnap.exists()) {
         hasKasaFolio = true;
-        const gate = await checkGuestFolioCanCheckOut(folioId);
-        const isPmsSettled =
-          (Number(res.paidAmount) || 0) >= (Number(res.totalAmount) || 0) - 0.01 &&
-          (Number(res.totalAmount) || 0) > 0;
-        if (!gate.canCheckOut && !isPmsSettled) {
-          setErrorPopup({
-            title: "ERKEN CHECK-OUT ENGELLENDİ — KASA FOLYO BAKİYESİ AÇIK",
-            message: gate.blockReason || "Tüm folyo pencereleri 0,00 TL olmalıdır.",
-            details: [
-              `P1: ${gate.byWindow[1].toFixed(2)} TL`,
-              `P2: ${gate.byWindow[2].toFixed(2)} TL`,
-              `P3: ${gate.byWindow[3].toFixed(2)} TL`,
-              `P4: ${gate.byWindow[4].toFixed(2)} TL`,
-            ],
-          });
-          return;
-        }
-        pendingInvoice = gate.hasUninvoicedCharges;
       }
     } catch (gateErr) {
       console.warn("KASA Early Check-Out gate check skipped:", gateErr);
