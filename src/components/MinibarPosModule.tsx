@@ -31,8 +31,13 @@ const CATEGORIES: PosCatalogCategory[] = [
   "F&B",
   "LAUNDRY",
   "TRANSFER & SPA",
-  "GEÇ ÇIKIŞ / DİĞER",
+  "KONAKLAMA BEDELİ",
+  "DİĞER",
 ];
+
+function normalizeCategory(category: PosCatalogCategory): PosCatalogCategory {
+  return category === "GEÇ ÇIKIŞ / DİĞER" ? "DİĞER" : category;
+}
 
 export default function MinibarPosModule({
   catalog,
@@ -53,6 +58,8 @@ export default function MinibarPosModule({
   const [formActive, setFormActive] = useState(true);
   const [isSavingCatalog, setIsSavingCatalog] = useState(false);
 
+  const isAccommodationCategory = formCategory === "KONAKLAMA BEDELİ";
+
   const activeEurRate = useMemo(() => {
     const r = Number(exchangeRates?.EUR);
     return Number.isFinite(r) && r > 0 ? r : 38.5;
@@ -61,28 +68,34 @@ export default function MinibarPosModule({
   const filteredCatalog = useMemo(() => {
     const q = searchQuery.trim().toLocaleLowerCase("tr-TR");
     return catalog.filter((item) => {
-      if (categoryFilter !== "ALL" && item.category !== categoryFilter) return false;
+      if (categoryFilter !== "ALL" && normalizeCategory(item.category) !== categoryFilter) {
+        return false;
+      }
       if (q && !item.name.toLocaleLowerCase("tr-TR").includes(q)) return false;
       return true;
     });
   }, [catalog, categoryFilter, searchQuery]);
 
   const openNewCatalogModal = () => {
+    const initialCategory: PosCatalogCategory =
+      categoryFilter !== "ALL" ? categoryFilter : "MİNİBAR";
     setEditingItem(null);
     setFormName("");
-    setFormCategory("MİNİBAR");
-    setFormPrice("5");
-    setFormStock("30");
+    setFormCategory(initialCategory);
+    setFormPrice(initialCategory === "KONAKLAMA BEDELİ" ? "" : "5");
+    setFormStock(initialCategory === "KONAKLAMA BEDELİ" ? "0" : "30");
     setFormActive(true);
     setEditorOpen(true);
   };
 
   const openEditCatalogModal = (item: PosCatalogItem) => {
+    const normalized = normalizeCategory(item.category);
+    const eurVal = item.unitPriceEur ?? getCatalogItemEurPrice(item);
     setEditingItem(item);
     setFormName(item.name);
-    setFormCategory(item.category);
-    setFormPrice(String(item.unitPriceEur ?? getCatalogItemEurPrice(item)));
-    setFormStock(String(item.stockQty));
+    setFormCategory(normalized);
+    setFormPrice(normalized === "KONAKLAMA BEDELİ" && eurVal === 0 ? "" : String(eurVal));
+    setFormStock(normalized === "KONAKLAMA BEDELİ" ? "0" : String(item.stockQty));
     setFormActive(item.isActive);
     setEditorOpen(true);
   };
@@ -100,9 +113,12 @@ export default function MinibarPosModule({
         {
           id,
           name: formName.trim(),
-          category: formCategory,
+          category: normalizeCategory(formCategory),
           unitPriceEur: eurVal,
-          stockQty: Math.max(0, Math.round(Number(formStock) || 0)),
+          stockQty:
+            formCategory === "KONAKLAMA BEDELİ"
+              ? 0
+              : Math.max(0, Math.round(Number(formStock) || 0)),
           isActive: formActive,
         },
         !editingItem
@@ -191,6 +207,8 @@ export default function MinibarPosModule({
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {filteredCatalog.map((item) => {
+            const displayCategory = normalizeCategory(item.category);
+            const isAccommodation = displayCategory === "KONAKLAMA BEDELİ";
             const eurPrice = getCatalogItemEurPrice(item);
             const tlPrice = eurPrice * activeEurRate;
             return (
@@ -203,7 +221,7 @@ export default function MinibarPosModule({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-[10px] font-extrabold text-slate-700">
-                      {item.category}
+                      {displayCategory}
                     </span>
                     <div className="text-xs font-extrabold text-slate-900 mt-1.5">
                       {item.name}
@@ -231,21 +249,29 @@ export default function MinibarPosModule({
 
                 <div className="flex items-end justify-between gap-2 pt-2.5 border-t border-slate-100">
                   <div>
-                    <div className="font-mono font-extrabold text-base text-indigo-700 tabular-nums">
-                      {eurPrice.toLocaleString("tr-TR", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}{" "}
-                      €
-                    </div>
-                    <div className="text-[11px] font-mono text-slate-500">
-                      ≈{" "}
-                      {tlPrice.toLocaleString("tr-TR", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}{" "}
-                      TL
-                    </div>
+                    {isAccommodation && eurPrice <= 0 ? (
+                      <div className="text-xs font-extrabold text-indigo-700">
+                        Manuel Fiyat
+                      </div>
+                    ) : (
+                      <>
+                        <div className="font-mono font-extrabold text-base text-indigo-700 tabular-nums">
+                          {eurPrice.toLocaleString("tr-TR", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}{" "}
+                          €
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500">
+                          ≈{" "}
+                          {tlPrice.toLocaleString("tr-TR", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}{" "}
+                          TL
+                        </div>
+                      </>
+                    )}
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <span
@@ -257,10 +283,12 @@ export default function MinibarPosModule({
                     >
                       {item.isActive ? "Aktif" : "Pasif"}
                     </span>
-                    <div className="text-[10px] font-mono text-slate-400 flex items-center gap-1">
-                      <Package className="w-3 h-3" />
-                      <span>Stok: {item.stockQty}</span>
-                    </div>
+                    {!isAccommodation && (
+                      <div className="text-[10px] font-mono text-slate-400 flex items-center gap-1">
+                        <Package className="w-3 h-3" />
+                        <span>Stok: {item.stockQty}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -280,7 +308,14 @@ export default function MinibarPosModule({
         <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
           <div className="text-[11px] font-bold text-slate-500">Düşük Stok (&le; 5)</div>
           <div className="text-xl font-extrabold text-amber-700 font-mono tabular-nums mt-0.5">
-            {catalog.filter((c) => c.isActive && c.stockQty <= 5).length}
+            {
+              catalog.filter(
+                (c) =>
+                  c.isActive &&
+                  normalizeCategory(c.category) !== "KONAKLAMA BEDELİ" &&
+                  c.stockQty <= 5
+              ).length
+            }
           </div>
         </div>
         <div className="bg-[var(--pms-card-bg)] rounded-[var(--pms-radius)] border border-slate-200 px-4 py-3">
@@ -321,7 +356,11 @@ export default function MinibarPosModule({
                   required
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  placeholder="Örn: Airport Transfer (IST)"
+                  placeholder={
+                    isAccommodationCategory
+                      ? "Örn: Ek Gece Konaklama Bedeli"
+                      : "Örn: Airport Transfer (IST)"
+                  }
                   className="w-full px-3 py-2 rounded border border-slate-300"
                 />
               </div>
@@ -329,7 +368,18 @@ export default function MinibarPosModule({
                 <label className="block font-bold text-slate-700 mb-1">Kategori</label>
                 <select
                   value={formCategory}
-                  onChange={(e) => setFormCategory(e.target.value as PosCatalogCategory)}
+                  onChange={(e) => {
+                    const nextCat = e.target.value as PosCatalogCategory;
+                    setFormCategory(nextCat);
+                    if (nextCat === "KONAKLAMA BEDELİ") {
+                      setFormStock("0");
+                      if (!editingItem && formPrice === "5") {
+                        setFormPrice("");
+                      }
+                    } else if (!editingItem && formPrice === "") {
+                      setFormPrice("5");
+                    }
+                  }}
                   className="w-full px-3 py-2 rounded border border-slate-300 bg-white font-bold"
                 >
                   {CATEGORIES.map((c) => (
@@ -339,30 +389,39 @@ export default function MinibarPosModule({
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className={isAccommodationCategory ? "grid grid-cols-1 gap-3" : "grid grid-cols-2 gap-3"}>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Birim Fiyat (€)</label>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    {isAccommodationCategory
+                      ? "Birim Fiyat (€) — Manuel Giriş"
+                      : "Birim Fiyat (€)"}
+                  </label>
                   <input
                     type="number"
-                    required
+                    required={!isAccommodationCategory}
                     min={0}
                     step="0.01"
                     value={formPrice}
                     onChange={(e) => setFormPrice(e.target.value)}
+                    placeholder={
+                      isAccommodationCategory ? "Manuel tutar (opsiyonel)" : undefined
+                    }
                     className="w-full px-3 py-2 rounded border border-slate-300 font-mono font-bold"
                   />
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Stok Adedi</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="1"
-                    value={formStock}
-                    onChange={(e) => setFormStock(e.target.value)}
-                    className="w-full px-3 py-2 rounded border border-slate-300 font-mono font-bold"
-                  />
-                </div>
+                {!isAccommodationCategory && (
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Stok Adedi</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="1"
+                      value={formStock}
+                      onChange={(e) => setFormStock(e.target.value)}
+                      className="w-full px-3 py-2 rounded border border-slate-300 font-mono font-bold"
+                    />
+                  </div>
+                )}
               </div>
               <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
                 <input
