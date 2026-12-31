@@ -3013,6 +3013,22 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
           businessDate={systemToday}
           exchangeRates={exchangeRates}
           currentUserRole={currentUserRole}
+          onPostedExtraCharge={(charge) => {
+            setRackOperationDraft((prev) => {
+              if (!prev || prev.guest?.id !== activeRackGuest.id) return prev;
+              const existing = Array.isArray(prev.guest.extraCharges)
+                ? prev.guest.extraCharges
+                : [];
+              if (existing.some((c) => c.id === charge.id)) return prev;
+              return {
+                ...prev,
+                guest: {
+                  ...prev.guest,
+                  extraCharges: [...existing, charge],
+                },
+              };
+            });
+          }}
         />
       )}
 
