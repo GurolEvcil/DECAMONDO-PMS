@@ -54,6 +54,8 @@ export type PosCatalogCategory =
   | "F&B"
   | "LAUNDRY"
   | "TRANSFER & SPA"
+  | "KONAKLAMA BEDELİ"
+  | "DİĞER"
   | "GEÇ ÇIKIŞ / DİĞER";
 
 export interface PosCatalogItem {
