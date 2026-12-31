@@ -3032,7 +3032,9 @@ export function useDecamondoPmsController() {
       );
     } else if (activeModule === "CHECKED_OUT") {
       base = resolvedReservations.filter(
-        (r) => r.lifecycle === "CHECKED_OUT"
+        (r) =>
+          r.lifecycle === "CHECKED_OUT" &&
+          (r.checkedOutBusinessDate || r.checkOut) === systemToday
       );
     }
 
