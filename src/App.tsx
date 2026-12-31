@@ -1427,6 +1427,23 @@ React.useEffect(() => {
                   {USER_ROLES[currentUserRole]?.label || currentUserRole}
                 </span>
               </button>
+              <HeaderNotificationBell
+                currentUserRole={currentUserRole}
+                actorName={currentUser?.displayName || USER_ROLES[currentUserRole]?.label || currentUserRole}
+                onNavigateItem={(item) => {
+                  if (
+                    item.eventType === "TICKET_CREATED" ||
+                    item.eventType === "TICKET_MESSAGE_ADDED" ||
+                    item.eventType === "TICKET_STATUS_CHANGED"
+                  ) {
+                    handleModuleChange("REQUESTS");
+                  } else if (item.eventType === "LOST_AND_FOUND_LOGGED") {
+                    handleModuleChange("HOUSEKEEPING");
+                  } else {
+                    handleModuleChange("INHOUSE_RACK");
+                  }
+                }}
+              />
         </>)}
             </div>
           </div>
