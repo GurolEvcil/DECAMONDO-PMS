@@ -120,23 +120,25 @@ export function unlockMobileAlertAudio(): void {
   void unlockAudioContext();
 }
 
-function showBrowserNotification(title: string, body: string) {
+function showBrowserNotification(title: string, body: string, tag?: string) {
   try {
     if (
       typeof window === "undefined" ||
       !("Notification" in window) ||
-      Notification.permission !== "granted"
+      Notification.permission !== "granted" ||
+      !document.hidden
     ) {
       return;
     }
 
+    const stableTag = tag || `decamondo-alert-${title.slice(0, 40)}`;
     const options: NotificationOptions & {
       renotify?: boolean;
       vibrate?: number[];
     } = {
       body,
-      tag: `decamondo-alert-${Date.now()}`,
-      renotify: true,
+      tag: stableTag,
+      renotify: false,
       silent: false,
       requireInteraction: true,
       vibrate: [250, 100, 250, 100, 300],
@@ -147,7 +149,7 @@ function showBrowserNotification(title: string, body: string) {
         .then((reg) => reg.showNotification(title, options))
         .catch(() => {
           try {
-            new Notification(title, { body, silent: false });
+            new Notification(title, { body, tag: stableTag, silent: false });
           } catch {
             // Sessizce yoksay
           }
@@ -155,7 +157,7 @@ function showBrowserNotification(title: string, body: string) {
       return;
     }
 
-    new Notification(title, { body, silent: false });
+    new Notification(title, { body, tag: stableTag, silent: false });
   } catch {
     // Sessizce yoksay
   }
@@ -207,10 +209,27 @@ export default function CrossDeptAlertOverlay({
     return false;
   };
 
+  const recentAlertSigRef = useRef<Map<string, number>>(new Map());
+
   const pushAlert = (item: CrossDeptAlertItem, silent = false) => {
+    const now = Date.now();
+    // Ortak tekilleştirme: aynı oda + olay türü (veya talep kodu) için 15 sn içinde yalnızca 1 kez uyarı ver
+    const baseSig = `${String(item.roomNumber || "-").trim()}|${item.eventType}`;
+    const codeSig =
+      item.ticketCode && /^(TECH|HK)-/i.test(item.ticketCode)
+        ? `${baseSig}|${item.ticketCode}`
+        : baseSig;
+    const prevBaseTs = recentAlertSigRef.current.get(baseSig) || 0;
+    const prevCodeTs = recentAlertSigRef.current.get(codeSig) || 0;
+    if (now - prevBaseTs < 15000 || now - prevCodeTs < 15000) {
+      return;
+    }
+    recentAlertSigRef.current.set(baseSig, now);
+    recentAlertSigRef.current.set(codeSig, now);
+
     if (!silent) {
       playTelegraphChime(item.eventType);
-      showBrowserNotification(item.title, item.detail);
+      showBrowserNotification(item.title, item.detail, `decamondo-${codeSig}`);
     }
     setAlerts((prev) => [item, ...prev].slice(0, 4));
   };
