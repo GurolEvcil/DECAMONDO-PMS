@@ -119,6 +119,7 @@ export default function KasaFrontDeskTab({
 
   // Nakit Tahsilat (Kasaya Giriş)
   const [inTargetKey, setInTargetKey] = useState("");
+  const [inFolioTarget, setInFolioTarget] = useState<"UPPER" | "LOWER">("UPPER");
   const [inCur, setInCur] = useState<KasaCurrency>("TRY");
   const [inAmount, setInAmount] = useState("");
   const [inDesc, setInDesc] = useState("");
@@ -358,33 +359,57 @@ export default function KasaFrontDeskTab({
                 : nextPaid > 0
                   ? "KISMI_ODENDI"
                   : "ODENMEDI";
-            const prevUpper = Array.isArray(rData.upperPayments) ? rData.upperPayments : [];
             const nowStr = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-            await fsUpdateDoc(resRef, {
-              paidAmount: nextPaid,
-              paymentStatus: nextStatus,
-              upperPayments: [
-                ...prevUpper,
-                {
-                  id: `kasa_cashin_${Date.now()}`,
-                  amountTL: amountTry,
-                  currency: inCur,
-                  originalAmount: Math.abs(num),
-                  method: "NAKIT",
-                  note: inDesc.trim() || "Kasa Nakit Tahsilatı",
-                  date: businessDate,
-                  time: nowStr,
-                  createdBy: actor.name || "Kasa",
-                },
-              ],
-            });
+            if (inFolioTarget === "LOWER") {
+              const prevExtras = Array.isArray(rData.extraCharges) ? rData.extraCharges : [];
+              const curSym = inCur === "EUR" ? "€" : inCur === "USD" ? "$" : inCur === "GBP" ? "£" : "TL";
+              await fsUpdateDoc(resRef, {
+                paidAmount: nextPaid,
+                paymentStatus: nextStatus,
+                extraCharges: [
+                  ...prevExtras,
+                  {
+                    id: `POST-PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    serviceNote: (inDesc.trim() || `KASA NAKİT TAHSİLAT (-${Math.abs(num).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curSym})`).toLocaleUpperCase("tr-TR"),
+                    amount: -amountTry,
+                    postedAt: `${businessDate} ${nowStr}`,
+                    postedBy: actor.name || "Kasa",
+                    isPayment: true,
+                    splitOwner: "MAIN",
+                  },
+                ],
+              });
+            } else {
+              const prevUpper = Array.isArray(rData.upperPayments) ? rData.upperPayments : [];
+              await fsUpdateDoc(resRef, {
+                paidAmount: nextPaid,
+                paymentStatus: nextStatus,
+                upperPayments: [
+                  ...prevUpper,
+                  {
+                    id: `kasa_cashin_${Date.now()}`,
+                    amountTL: amountTry,
+                    currency: inCur,
+                    originalAmount: Math.abs(num),
+                    method: "NAKIT",
+                    note: inDesc.trim() || "Kasa Nakit Tahsilatı",
+                    date: businessDate,
+                    time: nowStr,
+                    createdBy: actor.name || "Kasa",
+                  },
+                ],
+              });
+            }
           }
         } catch (syncErr) {
           console.warn("Nakit tahsilat oda kartı senkronizasyonu atlandı:", syncErr);
         }
       }
 
-      onNotify("success", `Nakit tahsilat (${formatAmount(num, inCur)}) kasaya ve oda folyosuna işlendi.`);
+      onNotify(
+        "success",
+        `Nakit tahsilat (${formatAmount(num, inCur)}) kasaya ve oda ${inFolioTarget === "LOWER" ? "Alt Folyosuna" : "Üst Folyosuna"} işlendi.`
+      );
       setInAmount("");
       setInDesc("");
     } catch (err) {
@@ -873,6 +898,19 @@ export default function KasaFrontDeskTab({
                       {c.label}
                     </option>
                   ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  İşlenecek Folyo (Oda Kartı)
+                </label>
+                <select
+                  value={inFolioTarget}
+                  onChange={(e) => setInFolioTarget(e.target.value as "UPPER" | "LOWER")}
+                  className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800"
+                >
+                  <option value="UPPER">Üst Folyo (Konaklama)</option>
+                  <option value="LOWER">Alt Folyo (Ekstra / Harcamalar)</option>
                 </select>
               </div>
               <div className="grid grid-cols-3 gap-2">
