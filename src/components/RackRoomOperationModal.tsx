@@ -1,7 +1,9 @@
+import { useState } from "react";
 import type { PmsControllerCtx } from "../hooks/useDecamondoPmsController";
 import {
   USER_ROLES
 } from "../utils/pmsBootstrap";
+import RoomPaidOutModal from "./kasa/RoomPaidOutModal";
 
 
 import {
@@ -9,6 +11,7 @@ import {
   type User
 } from "../firebase";
 import {
+  ArrowUpRight,
   Eye,
   Pencil,
   Plus,
@@ -160,6 +163,7 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
     setVoidReasonDraft,
     systemToday
   } = ctx;
+  const [isPaidOutModalOpen, setIsPaidOutModalOpen] = useState(false);
   return (
     <>
       {/* ================================================================== */}
@@ -2708,6 +2712,17 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
               </div>
 
               <div className="flex items-center gap-2 shrink-0 ml-auto">
+                {activeRackGuest && !isCheckedOutCardMode && activeRackGuest.lifecycle === "INHOUSE" && (
+                  <button
+                    type="button"
+                    onClick={() => setIsPaidOutModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs cursor-pointer shadow-xs shrink-0 transition"
+                    title="Misafir adına kasadan nakit öde ve odaya borç işle"
+                  >
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                    <span>Paid Out</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={
@@ -2755,6 +2770,18 @@ export function RackRoomOperationModal({ ctx }: { ctx: PmsControllerCtx }) {
         </div>
         );
       })()}
+
+      {activeRackRoom && activeRackGuest && (
+        <RoomPaidOutModal
+          open={isPaidOutModalOpen}
+          onClose={() => setIsPaidOutModalOpen(false)}
+          reservation={activeRackGuest}
+          roomNumber={activeRackRoom.roomNumber}
+          businessDate={systemToday}
+          exchangeRates={exchangeRates}
+          currentUserRole={currentUserRole}
+        />
+      )}
 
     </>
   );
