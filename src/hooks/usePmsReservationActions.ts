@@ -1,5 +1,7 @@
 import React from "react";
 import { computeLiveRoomFolioSummary } from "../utils/folioBalanceDisplay";
+import { createHkTicketWithRoomSync } from "../services/hkMessagingService";
+import { pushToNotificationPool } from "../services/notificationPoolService";
 import {
   USER_ROLES,
   buildReservationCreatePayload
@@ -1168,6 +1170,36 @@ export function usePmsReservationActions(base: any) {
         crmMatch && crmMatch.vipTier !== "STANDARD"
           ? `[${crmMatch.vipTier}] `
           : "";
+      if (res.roomNumber) {
+        const guestName = `${res.firstName || ""} ${res.lastName || ""}`.trim();
+        const actorLabel =
+          currentUser?.displayName || currentUser?.email || "Resepsiyon";
+        void createHkTicketWithRoomSync({
+          roomNumber: res.roomNumber,
+          occupancyLabel: "Dolu (Check-In)",
+          category: "GENEL",
+          priority: "NORMAL",
+          description: `Oda ${res.roomNumber} Check-In yapıldı (${guestName}).`,
+          markRoomDirtyOnOpen: false,
+          createdByRole: "RECEPTION",
+          createdByName: actorLabel,
+          currentRoomDirty: false,
+        }).catch((e) => console.error("HK Check-In ticket error:", e));
+
+        void pushToNotificationPool({
+          eventType: "ROOM_OCCUPANCY_CHANGED",
+          roomNumber: res.roomNumber,
+          sourceRole: currentUserRole || "RECEPTION",
+          actorName: actorLabel,
+          actorRole: currentUserRole || "RECEPTION",
+          title: `Oda ${res.roomNumber} • Check-In Yapıldı`,
+          body: `${guestName} odaya giriş yaptı (Dolu).`,
+          priority: "NORMAL",
+          dedupKey: `CHECKIN_${res.id}_${systemToday}`,
+          metadata: { occupancyStatus: "OCCUPIED" },
+        }).catch((e) => console.error("Pool Check-In notify error:", e));
+      }
+
       setBannerMsg({
         type: "info",
         text: `${vipPrefix}Oda ${res.roomNumber} — ${res.firstName} ${res.lastName} Check-In tamamlandı (${nowTime}). Giriş kuru sabitlendi: EUR ${lockedRates.EUR.toFixed(
@@ -1490,6 +1522,36 @@ export function usePmsReservationActions(base: any) {
         setInitialOperationSnapshot(null);
         setRackOperationDraft(null);
       }
+      if (res.roomNumber) {
+        const guestName = `${res.firstName || ""} ${res.lastName || ""}`.trim();
+        const actorLabel =
+          currentUser?.displayName || currentUser?.email || "Resepsiyon";
+        void createHkTicketWithRoomSync({
+          roomNumber: res.roomNumber,
+          occupancyLabel: "Boş (Check-Out)",
+          category: "GENEL",
+          priority: "HIGH",
+          description: `Oda ${res.roomNumber} Check-Out yapıldı (${guestName}) — Oda kirli, temizlik bekliyor.`,
+          markRoomDirtyOnOpen: true,
+          createdByRole: "RECEPTION",
+          createdByName: actorLabel,
+          currentRoomDirty: true,
+        }).catch((e) => console.error("HK Check-Out ticket error:", e));
+
+        void pushToNotificationPool({
+          eventType: "ROOM_OCCUPANCY_CHANGED",
+          roomNumber: res.roomNumber,
+          sourceRole: currentUserRole || "RECEPTION",
+          actorName: actorLabel,
+          actorRole: currentUserRole || "RECEPTION",
+          title: `Oda ${res.roomNumber} • Check-Out Yapıldı (Kirli)`,
+          body: `${guestName} çıkış yaptı. Oda kirli — temizlik bekliyor.`,
+          priority: "HIGH",
+          dedupKey: `CHECKOUT_${res.id}_${systemToday}`,
+          metadata: { occupancyStatus: "VACANT" },
+        }).catch((e) => console.error("Pool Check-Out notify error:", e));
+      }
+
       setActiveModule("DUE_OUTS");
       setBannerMsg({
         type: "info",
