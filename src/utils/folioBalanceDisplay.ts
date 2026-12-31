@@ -137,6 +137,31 @@ export interface LiveRoomFolioSummary {
   paymentStatus: "ODENDI" | "KISMI_ODENDI" | "ODENMEDI";
 }
 
+export function getLowerPostTlAmount(
+  entry: {
+    amount?: number;
+    eurAmount?: number;
+    serviceNote?: string;
+  },
+  latestEodEurRateInput: number,
+  isCheckedOut: boolean
+): number {
+  const latestEodEurRate =
+    Number.isFinite(latestEodEurRateInput) && latestEodEurRateInput > 0
+      ? latestEodEurRateInput
+      : 36.5;
+  let eurVal =
+    typeof entry.eurAmount === "number" && entry.eurAmount > 0 ? entry.eurAmount : 0;
+  if (eurVal <= 0 && typeof entry.serviceNote === "string") {
+    const match = entry.serviceNote.match(/\((\d+(?:[.,]\d+)?)\s*€\)/i);
+    eurVal = match ? Number(match[1].replace(",", ".")) || 0 : 0;
+  }
+  if (eurVal > 0 && !isCheckedOut) {
+    return Math.round(eurVal * latestEodEurRate);
+  }
+  return Number(entry.amount) || 0;
+}
+
 /**
  * Tek gerçeklik kaynağı (SSOT): Oda Operasyon Kartı'ndaki Üst Folyo (1. Kişi + bölünmüşler)
  * ve Alt Folyo (1. Kişi + bölünmüşler) bakiyelerini birebir aynı formülle hesaplar.
@@ -148,6 +173,9 @@ export function computeLiveRoomFolioSummary(
     accommodationType?: string;
     dailyRatesEUR?: Record<string, number>;
     postedNights?: string[];
+    upperFolioSplits?: Array<{ id: string }>;
+    lowerFolioSplits?: Array<{ id: string }>;
+    upperNightSplits?: Record<string, string>;
     checkInRates?: { EUR?: number } | null;
     checkInPayment?: { tlAmount?: number; tlEquivalent?: number } | null;
     upperPayments?: Array<{ tlAmount?: number; tlEquivalent?: number }>;
@@ -155,6 +183,7 @@ export function computeLiveRoomFolioSummary(
       amount?: number;
       eurAmount?: number;
       serviceNote?: string;
+      splitOwner?: string;
       isPayment?: boolean;
       voided?: boolean;
     }>;
@@ -172,8 +201,19 @@ export function computeLiveRoomFolioSummary(
   const isCheckedOut = res.lifecycle === "CHECKED_OUT";
   const postedSet = new Set(res.postedNights || []);
 
-  // 1. ÜST FOLYO (Ana + tüm bölünmüş sütunlar)
+  const validUpperSplitIds = new Set<string>([
+    "MAIN",
+    ...(res.upperFolioSplits || []).map((s) => s.id),
+  ]);
+  const validLowerSplitIds = new Set<string>([
+    "MAIN",
+    ...(res.lowerFolioSplits || []).map((s) => s.id),
+  ]);
+
+  // 1. ÜST FOLYO (Ana + tüm aktif bölünmüş sütunlar)
   const dailyEntries = Object.entries(res.dailyRatesEUR || {}).filter(([dateISO]) => {
+    const owner = res.upperNightSplits?.[dateISO] || "MAIN";
+    if (!validUpperSplitIds.has(owner)) return false;
     if (dateISO.includes("|")) return true;
     const d = dateISO.split("#")[0].split("|")[0];
     if (isDayUse) return d <= systemToday;
@@ -191,22 +231,17 @@ export function computeLiveRoomFolioSummary(
   const upperPaidTl = round2(checkInPaidTl + upperPaymentsTl);
   const upperBalanceTl = Math.max(0, round2(upperChargesTl - upperPaidTl));
 
-  // 2. ALT FOLYO (Ana + tüm bölünmüş sütunlar)
-  const activeExtras = (res.extraCharges || []).filter((e) => !e.voided);
+  // 2. ALT FOLYO (Ana + tüm aktif bölünmüş sütunlar)
+  const activeExtras = (res.extraCharges || []).filter(
+    (e) => !e.voided && validLowerSplitIds.has(e.splitOwner || "MAIN")
+  );
   const lowerChargesTl = round2(
     activeExtras
       .filter((e) => !e.isPayment && (Number(e.amount) || 0) >= 0)
-      .reduce((acc, e) => {
-        let eurVal = typeof e.eurAmount === "number" && e.eurAmount > 0 ? e.eurAmount : 0;
-        if (eurVal <= 0 && typeof e.serviceNote === "string") {
-          const match = e.serviceNote.match(/\((\d+(?:[.,]\d+)?)\s*€\)/i);
-          eurVal = match ? Number(match[1].replace(",", ".")) || 0 : 0;
-        }
-        if (eurVal > 0 && !isCheckedOut) {
-          return acc + Math.round(eurVal * latestEodEurRate);
-        }
-        return acc + (Number(e.amount) || 0);
-      }, 0)
+      .reduce(
+        (acc, e) => acc + getLowerPostTlAmount(e, latestEodEurRate, isCheckedOut),
+        0
+      )
   );
   const lowerPaidTl = round2(
     activeExtras
